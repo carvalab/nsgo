@@ -5,6 +5,10 @@ description: Installs go.mod's Go and restores the module and build caches and, 
 # The newest cache for the same go.mod and go.sum comes first; failing that, the newest of any, whose modules and compiled packages still mostly match.
 
 inputs:
+  go-cache:
+    description: "Whether to restore the Go module and build caches; cache.yml builds the ones it saves from empty."
+    required: false
+    default: "true"
   downloads:
     description: "Whether to restore ../nsgo-downloads and set NSGO_DOWNLOADS_DIR."
     required: false
@@ -14,6 +18,18 @@ outputs:
   go-cache-hit:
     description: "Whether the Go cache matched the exact key."
     value: ${{ steps.go-cache.outputs.cache-hit }}
+  go-cache-key:
+    description: "The key of this runner's Go cache for this commit, which cache.yml saves."
+    value: ${{ steps.paths.outputs.key }}
+  go-cache-prefix:
+    description: "The prefix every key of this runner's Go caches starts with."
+    value: ${{ steps.paths.outputs.prefix }}
+  go-mod-cache:
+    description: "GOMODCACHE."
+    value: ${{ steps.paths.outputs.mod }}
+  go-build-cache:
+    description: "GOCACHE."
+    value: ${{ steps.paths.outputs.build }}
   downloads-cache-hit:
     description: "Whether the pinned downloads cache matched the exact key."
     value: ${{ steps.downloads-cache.outputs.cache-hit }}
@@ -25,23 +41,32 @@ runs:
       with:
         go-version-file: go.mod
         cache: false
+    # A self-hosted runner, the Cirun VMs (nsgo-dev/.cirun), keeps its own cache under its own prefix: it runs as another user in another work directory, and Go's build cache keys every package outside GOROOT by its directory, so a cache built on GitHub's paths would restore there and miss.
     - name: Name the Go caches
       id: paths
       shell: bash
+      env:
+        PREFIX: go-${{ runner.environment == 'self-hosted' && 'self-hosted-' || '' }}${{ runner.os }}-${{ runner.arch }}-
+        MODULES: ${{ hashFiles('go.mod', 'go.sum') }}
+        SHA: ${{ github.sha }}
       run: |
         echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
         echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        echo "modules=$PREFIX$MODULES-" >> "$GITHUB_OUTPUT"
+        echo "key=$PREFIX$MODULES-$SHA" >> "$GITHUB_OUTPUT"
     - name: Restore the Go caches
       id: go-cache
+      if: inputs.go-cache == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.paths.outputs.mod }}
           ${{ steps.paths.outputs.build }}
-        key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+        key: ${{ steps.paths.outputs.key }}
         restore-keys: |
-          go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
-          go-${{ runner.os }}-${{ runner.arch }}-
+          ${{ steps.paths.outputs.modules }}
+          ${{ steps.paths.outputs.prefix }}
     # The release archives nsgo build packages, such as Sparkle, WinSparkle and AppImage's runtime, which nsgo fetch lists. nsgo keeps them in NSGO_DOWNLOADS_DIR and verifies each against its pinned checksum, so a cache for older pins only adds the files that changed. They are the same files on every system, so one cache serves all three.
     - name: Restore the pinned downloads
       id: downloads-cache
