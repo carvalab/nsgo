@@ -73,7 +73,7 @@ What NSH added from 0.6.0 to 0.9.0 that NSGo has not, in the order to build it. 
 | Clipboard and translations | #2753, #2806 | `SetClipboard` reports whether its write reached the system, as `WriteClipboardItems` does, and an app loads translations at run time, NSGo's [#4328](https://github.com/nsgo-dev/nsgo/issues/4328) |
 | Windows' full screen and title bar | #4536, #4608 | F11 toggles full screen on the window that got it, and an app's title bar moves the caption buttons by an offset |
 | Android backups | #3854 | `nsgo.yaml` turns off `android:allowBackup` |
-| Web views kept to their hosts | #3474 | `core.WebView` takes the hosts its pages may navigate to and refuses the rest; it now takes only `MessageOrigins` for messages |
+| One web view narrower than its scope | #3474 | `core.WebView` takes hosts that narrow, for it alone, the `WebHosts` its scope's `Access` grants (`core/access.go`) |
 | More props | #4748, #4053, #4731, #4472, #3510 | Classes turn font smoothing on (`antialiased` is a no-op now), a `Shader` renders its frames at fewer pixels, the `RichEditor` keeps a revealed selection a margin clear of overlays, `base.Calendar` shows a month the app picks while it has no value, and `base.OtpInput` takes letters as well as digits |
 | Slider axes for screen readers | #3699 | A vertical `base.Slider` reports its axis to every screen reader |
 
