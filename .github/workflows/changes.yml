@@ -6,6 +6,11 @@ name: Changes
 
 on:
   workflow_call:
+    inputs:
+      runner:
+        description: "The Cirun label Detect runs on for a pull request or a merge queue group, from the caller's repository variable; empty keeps ubuntu-24.04."
+        type: string
+        default: ""
     outputs:
       apple:
         description: "'false' when the change cannot affect Apple's targets, 'true' otherwise."
@@ -26,7 +31,8 @@ permissions:
 jobs:
   detect:
     name: Detect
-    runs-on: ubuntu-24.04
+    # Every other job of a pull request waits for this one. In the two days to 2026-12-14 a same-repo pull request's Detect waited a median 0.1 minutes for a hosted runner but 9.6 on average and 55 at the 90th percentile, as fork pull requests filled the organization's 20 shared runners; a Cirun VM takes 1.6 to 1.9 minutes to start. So a pull request or merge group with a runner from the caller takes a GCP Spot VM defined in nsgo-dev/.cirun, the run ID suffix tying it to its run; fork pull requests get no repository variables, and a push, tag or manual run, which only answers true without a checkout, keeps the hosted runner.
+    runs-on: ${{ inputs.runner && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && format('{0}--{1}', inputs.runner, github.run_id) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       apple: ${{ steps.detect.outputs.apple }}

@@ -28,7 +28,8 @@ concurrency:
 jobs:
   vulnerabilities:
     name: Vulnerabilities
-    runs-on: ubuntu-24.04
+    # NSGO_CHECK_RUNNER, or else NSGO_TEST_RUNNER, moves the scan, about 4 minutes, to a GCP Spot VM defined in nsgo-dev/.cirun, the run ID suffix tying it to its run.
+    runs-on: ${{ (vars.NSGO_CHECK_RUNNER || vars.NSGO_TEST_RUNNER) && format('{0}--{1}', vars.NSGO_CHECK_RUNNER || vars.NSGO_TEST_RUNNER, github.run_id) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - name: Check out

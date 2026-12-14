@@ -22,6 +22,9 @@ jobs:
     name: Changes
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     uses: ./.github/workflows/changes.yml
+    # Detect shares Build and vet's Cirun project.
+    with:
+      runner: ${{ vars.NSGO_CHECK_RUNNER || vars.NSGO_TEST_RUNNER }}
 
   # The required check Go formatting. A pull request skips it, which counts as passed, as Build and vet checks the formatting first; the merge queue runs it.
   format:

@@ -31,6 +31,9 @@ jobs:
     name: Changes
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     uses: ./.github/workflows/changes.yml
+    # Detect shares the test job's Cirun project.
+    with:
+      runner: ${{ vars.NSGO_TEST_RUNNER }}
 
   # The required check test: the whole suite and the native GTK, WebKit, GStreamer, Wayland and D-Bus tests, one runner for all of them.
   test:
