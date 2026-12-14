@@ -31,6 +31,7 @@ func touchCallback(controller, event, data uintptr) int32 {
 	if w.ignoreTestGDKEvent(event) {
 		return 1
 	}
+	w.noteInput(event)
 	w.touchEvent(gdkEventGetEventType(event), gdkEventGetEventSequence(event), event)
 	return 0
 }

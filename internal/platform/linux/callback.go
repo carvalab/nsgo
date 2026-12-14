@@ -10,6 +10,7 @@ package linux
 var (
 	cbCloseRequest   uintptr
 	cbApply          uintptr
+	cbSyncPopups     uintptr
 	cbPresentPainted uintptr
 	cbRun            uintptr
 	cbPangoWork      uintptr
@@ -137,6 +138,7 @@ func init() {
 	cbCloseRequest = newCallback(closeRequestCallback)
 	cbMenuIconVisible = newCallback(menuIconVisibleCallback)
 	cbApply = newCallback(applyCallback)
+	cbSyncPopups = newCallback(syncPopupsCallback)
 	cbPresentPainted = newCallback(presentPaintedCallback)
 	cbRun = newCallback(runCallback)
 	cbPangoWork = newCallback(pangoWorkCallback)

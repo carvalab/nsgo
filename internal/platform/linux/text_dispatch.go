@@ -21,7 +21,11 @@ import (
 // RenderDrawing, zero-value &window{} unit tests), headlessPangoMu serializes
 // all offscreen callers.
 
-const gPriorityHigh = -100 // G_PRIORITY_HIGH
+const (
+	gPriorityHigh     = -100 // G_PRIORITY_HIGH
+	gPriorityHighIdle = 100  // G_PRIORITY_HIGH_IDLE, before the frame clock's redraw
+	gPriorityPostDraw = 121  // after GDK_PRIORITY_REDRAW (120)
+)
 
 var (
 	// gtkThreadID records the Linux TID of the locked OS thread running GTK.

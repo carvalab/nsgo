@@ -93,6 +93,7 @@ const (
 	engineWaitInvalid engineWaitKind = iota
 	engineWaitResize
 	engineWaitKeyDown
+	engineWaitFlush
 	engineWaitShutdown
 )
 
@@ -106,6 +107,8 @@ func (k engineWaitKind) String() string {
 		return "resize"
 	case engineWaitKeyDown:
 		return "keydown"
+	case engineWaitFlush:
+		return "flush"
 	case engineWaitShutdown:
 		return "shutdown"
 	default:

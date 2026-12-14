@@ -148,6 +148,34 @@ func popupsEnabled(widget uintptr) bool {
 	return display != 0 && gdkDisplayIsComposited(display) != 0
 }
 
+// syncPopupsCallback runs the deferred popup sync on the main loop, at the
+// default idle priority: gtk_popover_popup blocks on the Wayland popup's
+// configure, which needs the loop's Wayland source and frame commit to run
+// first.
+func syncPopupsCallback(data uintptr) int32 {
+	if w := windowOf(data); w != nil {
+		w.popupSyncPosted = false
+		if !w.closing.Load() {
+			w.syncPopups()
+		}
+	}
+	return 0
+}
+
+// queuePopupSync schedules syncPopups after the frame's layout and paint,
+// where Wayland requests have been flushed.
+func (w *window) queuePopupSync() {
+	if w.popupSyncPosted {
+		return
+	}
+	w.popupSyncPosted = true
+	if gIdleAddFull != nil {
+		gIdleAddFull(gPriorityPostDraw, cbSyncPopups, w.handle, 0)
+		return
+	}
+	gIdleAdd(cbSyncPopups, w.handle)
+}
+
 // syncPopups runs after each batch: the root view hears its monitor's
 // size, the overlays marked past the window get a popup, those no longer
 // marked lose theirs, and each popup goes against its box.

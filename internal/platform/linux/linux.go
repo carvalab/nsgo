@@ -320,6 +320,8 @@ type window struct {
 	// tickID is the surface's tick callback and watchID the timer watching it while the clock runs; ticked is when the frame clock last ticked.
 	tickID, watchID uint32
 	ticked          time.Time
+	answer          inputAnswer
+	popupSyncPosted bool
 	// frameWanted is set while the app waits for a display frame, by the
 	// engine goroutine; clockOn mirrors ticking for it, as a running clock
 	// serves the frame without a hop to the main loop.
@@ -1042,6 +1044,7 @@ func (w *window) stop() {
 	w.closeEditors()
 	w.closeImages()
 	w.clearBackdrops()
+	w.detachInputAnswer()
 	w.destroyOwnedWindows()
 	w.closeTasks()
 	pictures.evict(0)
@@ -1251,6 +1254,12 @@ func (w *window) closeTasks() {
 // gIdleApply schedules cb(handle) on the main loop; the callback
 // returns G_SOURCE_REMOVE.
 func gIdleApply(cb uintptr, handle uintptr) {
+	// A queued commit applies at G_PRIORITY_HIGH_IDLE, before the frame clock
+	// lays out and paints, as NSH's DRAIN_PRIORITY does.
+	if gIdleAddFull != nil {
+		gIdleAddFull(gPriorityHighIdle, cb, handle, 0)
+		return
+	}
 	gIdleAdd(cb, handle)
 }
 
@@ -1353,7 +1362,7 @@ func (w *window) applyBatches() {
 		w.reapply = false
 	}
 	// Overlays shown, moved or gone past the window: their popups follow.
-	w.syncPopups()
+	w.queuePopupSync()
 	done()
 	w.queueTrayDraw()
 	w.schedulePresent()
@@ -1549,6 +1558,7 @@ func (w *window) releaseSurface() {
 		}
 	}
 	w.clearBackdrops()
+	w.detachInputAnswer()
 	w.destroyOwnedWindows()
 	if len(w.settingsHandlers) > 0 {
 		if settings := gtkSettingsGetDefault(); settings != 0 {

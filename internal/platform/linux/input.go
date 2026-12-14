@@ -119,6 +119,7 @@ func clickPressedCallback(gesture uintptr, n int32, x, y float64, data uintptr) 
 	w.hideMenuBar()
 	w.currentEvent = gtkEventControllerGetCurrentEvent(gesture)
 	defer func() { w.currentEvent = 0 }()
+	w.noteInputController(gesture)
 	at := driver.Point{X: driver.Points(x), Y: driver.Points(y)}
 	button := gtkGestureSingleGetCurrentButton(gesture)
 	device := gtkGestureGetDevice(gesture)
@@ -327,6 +328,7 @@ func clickReleasedCallback(gesture uintptr, n int32, x, y float64, data uintptr)
 	if w == nil || w.closing.Load() || w.ignoreTestInput() {
 		return
 	}
+	w.noteInputController(gesture)
 	w.pointerUp(driver.Point{X: driver.Points(x), Y: driver.Points(y)})
 }
 
@@ -360,6 +362,7 @@ func motionCallback(controller uintptr, x, y float64, data uintptr) {
 	if w == nil || w.ignoreTestInput() || lockedPointer.owner == w {
 		return
 	}
+	w.noteInputController(controller)
 	var state uint32
 	if controller != 0 { // tests move the pointer without one
 		state = gtkEventControllerGetCurrentEventState(controller)
@@ -625,6 +628,7 @@ func scrollCallback(controller uintptr, dx, dy float64, data uintptr) int32 {
 	if w.ignoreTestInput() {
 		return 1
 	}
+	w.noteInputController(controller)
 	at := w.lastPointer
 	if ev := gtkEventControllerGetCurrentEvent(controller); ev != 0 {
 		if p, ok := w.eventPoint(ev); ok {
@@ -818,6 +822,7 @@ func keyPressedCallback(controller uintptr, keyval, keycode, state uint32, data 
 	if w.ignoreTestInputEvent(controller) {
 		return 1
 	}
+	w.noteInputController(controller)
 	if w.popover != 0 && gtkWidgetGetVisible(w.popover) != 0 {
 		// GTK's native menu keeps navigation, activation and dismissal keys.
 		w.chrome.altAlone = false
@@ -1662,6 +1667,7 @@ func (w *window) shortcut(keyval, state uint32, repeat bool) bool {
 
 func keyReleasedCallback(controller uintptr, keyval, keycode, state uint32, data uintptr) {
 	if w := windowOf(data); w != nil && !w.ignoreTestInputEvent(controller) {
+		w.noteInputController(controller)
 		w.keyUp(keycode, keyval, state)
 		w.menuBarKey(keyval, state, false, false)
 	}
