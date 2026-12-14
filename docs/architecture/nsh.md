@@ -87,14 +87,15 @@ NSGo departs from NSH and from MyGo in the same direction.
 - `EngineContext`, since a host gives each engine's app function its values directly.
 - The GPUI backend and the LayerFS trial.
 - 32-bit Android (`armeabi-v7a`), since Go links android/arm only with cgo and an NDK.
+- Smoothed mouse-wheel scrolling (#2661, #5030), since each platform keeps its own wheel's feel (decided by the user, 2026-12-09).
 
 ## Reading NSH's releases
 
-NSGo has grown from NSH and now goes its own way (decided by the user, 2026-11-08): no test runs NSH's apps, its compat cases or anything else from its checkout. Its releases stay a source of designs to port when they suit NSGo. NSH's checkout (`../nsh`, [contributing](../public/en/contributing.md#nsh)) is at the latest release tag, 0.5.0, and the [roadmap](../roadmap.md) lists what NSGo may still take from that release. The gallery goes its own way too: its index has Primitives and Components as groups of their own and no search (decided by the user, 2026-11-03), related components share a demo named after the first, such as `Button` with the toggles and `Checkbox` with `Radio` and `Switch` (2026-11-08), and it lists only the components NSGo has. To read a new release:
+NSGo has grown from NSH and now goes its own way (decided by the user, 2026-11-08): no test runs NSH's apps, its compat cases or anything else from its checkout. Its releases stay a source of designs to port when they suit NSGo. NSH's checkout (`../nsh`, [contributing](../public/en/contributing.md#nsh)) is at the latest release tag, 0.9.0, and the [roadmap](../roadmap.md) lists what NSGo may still take from that release. The gallery goes its own way too: its index has Primitives and Components as groups of their own and no search (decided by the user, 2026-11-03), related components share a demo named after the first, such as `Button` with the toggles and `Checkbox` with `Radio` and `Switch` (2026-11-08), and it lists only the components NSGo has. To read a new release:
 
 1. In NSH's checkout, run `git fetch --tags --force` and check out the release's tag.
 2. Read `git log <old tag>..<new tag>` there and the pages of `nsh/docs/dev/` it changed.
-3. Run the scenarios NSH's pages measure (`performance.md`, `data-table.md` and the other components' Performance sections, `web.md`) on NSH's build and on NSGo on one machine, each backend in turn, as [performance](performance.md#keeping-frames-cheap) does for the DataTable: matching the API leaves what a frame costs unchecked.
+3. Run the scenarios NSH's pages measure (`performance.md`, `data-table.md` and the other components' Performance sections, `web.md`) on NSH's prebuilt `nsh`, never built from source, and on NSGo on one machine, each backend in turn, as [performance](performance.md#keeping-frames-cheap) does for the DataTable: matching the API leaves what a frame costs unchecked.
 4. Rewrite the roadmap from what these find, and update the subjects whose departures changed.
 
 ## Departures by subject
