@@ -87,8 +87,8 @@ NSGo departs from NSH and from MyGo in the same direction.
 - `EngineContext`, since a host gives each engine's app function its values directly.
 - The GPUI backend and the LayerFS trial.
 - 32-bit Android (`armeabi-v7a`), since Go links android/arm only with cgo and an NDK.
-- Smoothed mouse-wheel scrolling (#2661, #5030), since each platform keeps its own wheel's feel (decided by the user, 2026-12-09).
-- A destructive look on `base`'s menu items (#3717), since `base` has no look: `ui.MenuItemDanger` draws it.
+- Smoothed mouse-wheel scrolling (NSH's #2661, #5030), since each platform keeps its own wheel's feel (decided by the user, 2026-12-09).
+- A destructive look on `base`'s menu items (NSH's #3717), since `base` has no look: `ui.MenuItemDanger` draws it.
 
 ## Reading NSH's releases
 
