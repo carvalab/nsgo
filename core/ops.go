@@ -42,6 +42,7 @@ func NewElement(cx *Scope, props Node) *Element {
 	case Scroll:
 		n = t.newNode(driver.KindScroll, nil, owner)
 		n.ownExtra().scroll = &scrollNode{}
+		t.scrolls = append(t.scrolls, n)
 	case Input:
 		n = t.newNode(driver.KindInput, nil, owner)
 	case Image:
@@ -156,6 +157,9 @@ func (t *Tree) place(c, p, at *node) {
 		addChild(p, c)
 	}
 	c.parent = p
+	if _, ok := c.placeholderRow().(*elementPlaceholder); ok {
+		t.trackPlaceholderParent(p)
+	}
 	dropLayoutStyles(c)
 	t.childrenChanged(p)
 	// It inherits from its new parent, and brings its marks.

@@ -96,6 +96,7 @@ func (t *Tree) SetViewPacing(on bool) {
 				t.makeNow(n)
 			}
 		}
+		t.flushPlaceholderAsks()
 	}
 }
 
@@ -300,6 +301,7 @@ func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
 // syncCulled looks at every scroll view's content: it promotes views that
 // came near a viewport and releases those that went far past it.
 func (t *Tree) syncCulled() {
+	defer t.flushPlaceholderAsks()
 	if t.views.off || !t.cullDirty {
 		return
 	}
@@ -325,18 +327,14 @@ func (t *Tree) syncCulled() {
 	if t.focus != nil {
 		pin(t.focus)
 	}
-	live := t.scrolls[:0]
-	for _, s := range t.scrolls {
-		if s.deleted {
-			continue
-		}
-		live = append(live, s)
-		if s.created && !s.hidden && !t.detached(s) && s.scroll != nil && !s.scroll.config.Zooms() {
+	// By index: a row the walk builds can add scroll views to t.scrolls.
+	for i := 0; i < len(t.scrolls); i++ {
+		s := t.scrolls[i]
+		if !s.deleted && s.created && !s.hidden && !t.detached(s) && s.scroll != nil && !s.scroll.config.Zooms() {
 			t.cullWalk(s, s, pinned)
 		}
 	}
-	clear(t.scrolls[len(live):])
-	t.scrolls = live
+	t.scrolls = slices.DeleteFunc(t.scrolls, func(s *node) bool { return s.deleted })
 }
 
 // cullWalk visits p's native children, culling each against scope (the
@@ -372,14 +370,14 @@ func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool) {
 // settlePlaceholders sizes the placeholders of every lazy Each from the rows
 // built beside them, dropping those whose region left the tree.
 func (t *Tree) settlePlaceholders() {
-	live := t.lazyEachs[:0]
-	for _, st := range t.lazyEachs {
+	live := t.placeholderSizers[:0]
+	for _, st := range t.placeholderSizers {
 		if st.settlePlaceholders(t) {
 			live = append(live, st)
 		}
 	}
-	clear(t.lazyEachs[len(live):])
-	t.lazyEachs = live
+	clear(t.placeholderSizers[len(live):])
+	t.placeholderSizers = live
 }
 
 // cullChild evaluates c under scroll view scope: when made and far past

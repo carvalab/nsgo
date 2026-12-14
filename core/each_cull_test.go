@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 
@@ -311,5 +312,31 @@ func TestEachInScrollBuildsEveryRowWhenPacingTurnsOff(t *testing.T) {
 		if !h.find(id).created {
 			t.Fatalf("%s has no view with pacing off", id)
 		}
+	}
+}
+
+func TestEachRowBuiltByCullingKeepsItsScrollView(t *testing.T) {
+	var scroll *Ref
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		scroll = &Ref{}
+		return Scroll{Ref: scroll, Style: Style{Height: Pt(300)}, Children: []Node{
+			Each(func() []int { return eachItems(200) }, func(i int) int { return i },
+				func(cx *Scope, item func() int, _ func() int) Node {
+					id := strconv.Itoa(item())
+					return Scroll{TestID: "inner " + id, Style: Style{Height: Pt(30), FlexShrink: NoShrink},
+						Children: []Node{eachRowNode(item())}}
+				}),
+		}}
+	})
+	h.commit()
+	h.paced()
+	scroll.ScrollTo(Point{Y: 150 * 30}, false)
+	h.commit()
+	h.paced()
+	if !h.has("inner 150") {
+		t.Fatal("row 150 was not built after scrolling to it")
+	}
+	if !slices.Contains(h.tree.scrolls, h.find("inner 150")) {
+		t.Fatal("the scroll view of a row built by culling left the tree's scroll views")
 	}
 }

@@ -169,10 +169,12 @@ type rowPlaceholder interface {
 	materializeRow(t *Tree)
 }
 
-// lazyEach is a lazy Each's state, settled by the tree after layout.
-type lazyEach interface {
+// placeholderSizer is a parent whose placeholder children are sized by the
+// tree after layout: an Each's region, or a parent Element placeholders sit in.
+type placeholderSizer interface {
 	// settlePlaceholders sizes the unbuilt rows from the rows built beside
-	// them, and reports whether the Each's region is still in the tree.
+	// them, and reports whether the tree should keep it: false once its
+	// parent left the tree or, for Element placeholders, has none left.
 	settlePlaceholders(t *Tree) bool
 }
 
@@ -247,16 +249,38 @@ func (r *eachRow[T, K]) materializeRow(t *Tree) {
 // settlePlaceholders sizes each placeholder as the rows built beside it in
 // the same Each are on average, keeping an estimate within 5% and a point.
 func (st *eachState[T, K]) settlePlaceholders(t *Tree) bool {
-	r := st.region
-	if r.deleted {
+	if st.region.deleted {
 		return false
 	}
 	if st.pending == 0 {
 		return true
 	}
+	t.settleParentPlaceholders(st.region, &st.est)
+	return true
+}
+
+// placeholderParent sizes the Element placeholders inserted into one parent
+// (NewPlaceholder), keeping the parent's last estimate between commits.
+type placeholderParent struct {
+	parent *node
+	est    Points
+}
+
+func (g *placeholderParent) settlePlaceholders(t *Tree) bool {
+	if g.parent.deleted {
+		return false
+	}
+	return t.settleParentPlaceholders(g.parent, &g.est)
+}
+
+// settleParentPlaceholders sizes the placeholder views among parent's
+// children by the average height of the built rows beside them, updating est
+// when the average differs by more than 5% and a point. It reports whether
+// parent has placeholder children left.
+func (t *Tree) settleParentPlaceholders(parent *node, est *Points) bool {
 	var sum Points
 	var count, unbuilt int
-	for _, c := range r.children {
+	for _, c := range parent.children {
 		if c.deleted {
 			continue
 		}
@@ -264,43 +288,121 @@ func (st *eachState[T, K]) settlePlaceholders(t *Tree) bool {
 			unbuilt++
 			continue
 		}
-		var top, bottom Points
-		found := false
-		for _, k := range c.flatChildren() {
-			if k.deleted || k.kind == 0 || k.frame.Size.Height <= 0 {
-				continue
-			}
-			f := k.frame
-			if !found {
-				top, bottom, found = f.Origin.Y, f.Origin.Y+f.Size.Height, true
-			} else {
-				top = min(top, f.Origin.Y)
-				bottom = max(bottom, f.Origin.Y+f.Size.Height)
-			}
-		}
-		if found && bottom > top {
-			sum += bottom - top
+		if h := builtRowHeight(c); h > 0 {
+			sum += h
 			count++
 		}
 	}
-	if count == 0 || unbuilt == 0 {
+	if unbuilt == 0 {
+		return false
+	}
+	if count == 0 {
 		return true
 	}
 	avg := sum / Points(count)
-	diff := avg - st.est
+	diff := avg - *est
 	if diff < 0 {
 		diff = -diff
 	}
-	if diff <= max(st.est*0.05, 1) {
+	if diff <= max(*est*0.05, 1) {
 		return true
 	}
-	st.est = avg
-	for _, p := range r.children {
+	*est = avg
+	for _, p := range parent.children {
 		if !p.deleted && p.placeholderRow() != nil {
 			t.setPlaceholderHeight(p, avg)
 		}
 	}
 	return true
+}
+
+// builtRowHeight is the height of a built row child c: a view's own frame, or
+// a row region's flow children's extent.
+func builtRowHeight(c *node) Points {
+	if c.kind != 0 {
+		if c.frame.Size.Height > 0 {
+			return c.frame.Size.Height
+		}
+		return 0
+	}
+	var top, bottom Points
+	found := false
+	for _, k := range c.flatChildren() {
+		if k.deleted || k.kind == 0 || k.frame.Size.Height <= 0 {
+			continue
+		}
+		f := k.frame
+		if !found {
+			top, bottom, found = f.Origin.Y, f.Origin.Y+f.Size.Height, true
+		} else {
+			top = min(top, f.Origin.Y)
+			bottom = max(bottom, f.Origin.Y+f.Size.Height)
+		}
+	}
+	if found && bottom > top {
+		return bottom - top
+	}
+	return 0
+}
+
+// NewPlaceholder returns a detached View element standing in for a row a
+// renderer outside core has not built yet, as Each's rows do in a culling
+// scroll view. Core sizes it by the rows built beside it and calls ask once,
+// in a batch with the other rows of that commit, when culling finds it near
+// the viewport, or at once where nothing culls it. In ask the renderer inserts
+// the row before the placeholder and releases it; a placeholder released
+// before it is asked never asks.
+func NewPlaceholder(cx *Scope, ask func()) *Element {
+	e := NewElement(cx, View{Style: Style{Height: Pt(eachPlaceholderHeight), FlexShrink: NoShrink}})
+	p := &elementPlaceholder{node: e.n, ask: ask}
+	e.n.ownExtra().placeholder = p
+	return e
+}
+
+// elementPlaceholder is an Element placeholder (NewPlaceholder).
+type elementPlaceholder struct {
+	node  *node
+	ask   func()
+	asked bool
+}
+
+func (p *elementPlaceholder) materializeRow(t *Tree) {
+	if p.asked || p.node.deleted {
+		return
+	}
+	p.asked = true
+	t.placeholderAsks = append(t.placeholderAsks, p)
+	t.changed = true
+}
+
+// trackPlaceholderParent gives parent a placeholder sizer when an Element
+// placeholder sits in it.
+func (t *Tree) trackPlaceholderParent(parent *node) {
+	for _, s := range t.placeholderSizers {
+		if g, ok := s.(*placeholderParent); ok && g.parent == parent {
+			return
+		}
+	}
+	t.placeholderSizers = append(t.placeholderSizers, &placeholderParent{parent: parent, est: eachPlaceholderHeight})
+}
+
+// flushPlaceholderAsks calls the Element placeholders asked this round in one
+// batch, skipping those released since.
+func (t *Tree) flushPlaceholderAsks() {
+	tasks := t.placeholderAsks
+	if len(tasks) == 0 {
+		return
+	}
+	t.placeholderAsks = tasks[:0]
+	t.root.Batch(func() {
+		for _, p := range tasks {
+			if p.node.deleted || p.node.parent == nil || p.ask == nil {
+				continue
+			}
+			p.ask()
+		}
+	})
+	clear(tasks)
 }
 
 // newPlaceholderRow makes the view standing in for one row of a lazy Each
@@ -364,7 +466,7 @@ func (e *each[T, K]) mount(t *Tree, region *node, owner *Scope) {
 	var st *eachState[T, K]
 	if t.cullScope(region) != nil && !t.views.off {
 		st = &eachState[T, K]{e: e, owner: owner, region: region, same: same, est: eachPlaceholderHeight}
-		t.lazyEachs = append(t.lazyEachs, st)
+		t.placeholderSizers = append(t.placeholderSizers, st)
 	}
 	rows := map[K]*eachRow[T, K]{}
 	var extra []*eachRow[T, K] // rows of duplicate keys, built again each run

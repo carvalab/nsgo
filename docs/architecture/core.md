@@ -197,4 +197,4 @@ The departures of Go's API shape as a whole are in [NSGo and NSH](nsh.md#gos-api
 
 ## Script runtimes
 
-`core.Element` is nsh-core's operations for a script runtime, such as [nsgo-tsx](https://github.com/nsgo-dev/nsgo-tsx)'s: an element made detached from an element value, its props replaced, its children placed one at a time, and released.
+`core.Element` is nsh-core's operations for a script runtime, such as [nsgo-tsx](https://github.com/nsgo-dev/nsgo-tsx)'s: an element made detached from an element value, its props replaced, its children placed one at a time, and released. `NewPlaceholder` makes an element standing in for a row not built yet, which core sizes from the rows beside it and asks once to build when a culling scroll view brings it near the viewport, as `Each`'s rows do.

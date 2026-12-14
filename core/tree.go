@@ -161,9 +161,12 @@ type Tree struct {
 	backs         []*backHandler
 	// regions are the live regions, which the views do not number: an owner may have no view but a region, as a Holder's content may (keyPlaces).
 	regions map[*node]struct{}
-	// lazyEachs are the lazy Each mounts whose placeholders the tree sizes
-	// and materializes as they come near their scroll view's viewport.
-	lazyEachs []lazyEach
+	// placeholderSizers size placeholders from the rows built beside them:
+	// lazy Each mounts and parents Element placeholders sit in.
+	placeholderSizers []placeholderSizer
+	// placeholderAsks are the Element placeholders culling asked for, called
+	// in one batch by flushPlaceholderAsks.
+	placeholderAsks []*elementPlaceholder
 	// peeking is the screen a back gesture may uncover (Tree.peek).
 	peeking *node
 	// previewing is the back handler whose BackOptions.Preview a back
