@@ -97,12 +97,14 @@ func TestNewAudioOutputLifecycleAndInterrupt(t *testing.T) {
 
 type fakeAudioOutputEngine struct {
 	ApproxTextEngine
-	opened  *fakeAudioOutput
-	err     error
-	enabled int
+	opened        *fakeAudioOutput
+	err           error
+	enabled       int
+	enabledAtOpen int
 }
 
 func (f *fakeAudioOutputEngine) OpenAudioOutput(c driver.AudioOutputConfig) (driver.AudioOutput, error) {
+	f.enabledAtOpen = f.enabled
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -160,8 +162,8 @@ func TestAudioOutputFactoryOpensWithoutCanPlayAudio(t *testing.T) {
 		t.Fatalf("NewAudioOutput = (%v, %v), opened=%v", out, openErr, eng.opened)
 	}
 	// The pull-PCM output is one more audio entry point, so it enables Audio before the factory opens the stream.
-	if eng.enabled != 1 {
-		t.Fatalf("EnableAudio calls = %d, want 1", eng.enabled)
+	if eng.enabled != 1 || eng.enabledAtOpen != 1 {
+		t.Fatalf("EnableAudio calls = %d (at open %d), want 1 before open", eng.enabled, eng.enabledAtOpen)
 	}
 	if err := out.Start(); err != nil || eng.opened.started != 1 {
 		t.Fatalf("Start = %v, started=%d", err, eng.opened.started)

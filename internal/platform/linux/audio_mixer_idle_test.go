@@ -1,3 +1,5 @@
+//go:build linux && !android
+
 package linux
 
 import (
@@ -27,7 +29,7 @@ func TestLinuxAudioMixerStaysOpenWhenIdle(t *testing.T) {
 		t.Fatal("the native mixer did not open its test output")
 	}
 	defer w.onLoop(t, func() {
-		if w.audio.mixer != nil {
+		if w.audio != nil && w.audio.mixer != nil {
 			w.audio.mixer.close()
 			w.audio.mixer = nil
 		}
@@ -37,6 +39,9 @@ func TestLinuxAudioMixerStaysOpenWhenIdle(t *testing.T) {
 	w.onLoop(t, func() {
 		if w.audio.mixer != mixer {
 			t.Fatal("the mixer closed while idle")
+		}
+		if w.audio.timer != 0 {
+			t.Fatal("the idle audio tick did not stop")
 		}
 	})
 
