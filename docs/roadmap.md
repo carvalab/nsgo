@@ -72,7 +72,7 @@ What NSH added that NSGo has not, in the order to build it. A probe of NSGo's ow
 | Component props | #3538, #2873, #2354 | `base.Select` reports its search query and lets the app own it, `base.Tabs` takes an orientation that picks its arrow keys, and the system alert takes a text field |
 | System menus from buttons on phones | #1736, #2549 | A button opens the system's menu on iOS and Android, as `Scope.PopupMenu` does on the desktops |
 | Styles | #3774, #2894, #4145 | `core.Style` takes a first-line text indent and a rounded inset clip path that transitions, and `Blur` filters transition |
-| Input methods | #2600, #4481 | `Input` inserts text at the selection as one native edit, NSGo's [#4322](https://github.com/nsgo-dev/nsgo/issues/4322), and the app can end a composition |
+| Input methods | #2600, #4481 | `Input` inserts text at the selection as one native edit, NSGo's [#4322](https://github.com/nsgo-dev/nsgo/issues/4322) (split into [#4598](https://github.com/nsgo-dev/nsgo/issues/4598) and [#4599](https://github.com/nsgo-dev/nsgo/issues/4599)), and the app can end a composition |
 | Clipboard and translations | #2753, #2806 | `SetClipboard` reports whether its write reached the system, as `WriteClipboardItems` does, and an app loads translations at run time, NSGo's [#4328](https://github.com/nsgo-dev/nsgo/issues/4328) |
 | Windows' full screen and title bar | #4536, #4608 | F11 toggles full screen on the window that got it, and an app's title bar moves the caption buttons by an offset |
 | Android backups | #3854 | `nsgo.yaml` turns off `android:allowBackup` |
