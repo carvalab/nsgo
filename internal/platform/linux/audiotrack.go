@@ -353,7 +353,6 @@ func (p *linuxPlayer) startTrack() {
 		p.fail(driver.AudioUnavailable, "GStreamer has no audio output")
 		return
 	}
-	a.lastPlay = time.Now()
 	v := a.mixer.startTrack(p.volume)
 	if v == nil {
 		p.buffer(true)

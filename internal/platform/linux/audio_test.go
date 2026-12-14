@@ -997,7 +997,7 @@ func testLoopGap(t *testing.T, prepare func(p *linuxPlayer, track []byte), check
 			return
 		}
 		sink = gstBinGetByName(mixer.pipeline, cstr("output"))
-		w.audio = &linuxAudio{root: w, sounds: map[uint32]*linuxSound{}, players: map[uint32]*linuxPlayer{}, mixer: mixer, lastPlay: time.Now()}
+		w.audio = &linuxAudio{root: w, sounds: map[uint32]*linuxSound{}, players: map[uint32]*linuxPlayer{}, mixer: mixer}
 		p = &linuxPlayer{owner: w, audio: w.audio, id: 1, source: driver.ImageSource{Data: track}, volume: 1,
 			loop: true, loopStart: loopStart, interval: 20 * time.Millisecond}
 		w.audio.players[1] = p
@@ -1141,7 +1141,7 @@ func TestLinuxAudioTrackVoiceFollowsMixerClock(t *testing.T) {
 		if mixer == nil {
 			return
 		}
-		w.audio = &linuxAudio{root: w, sounds: map[uint32]*linuxSound{}, players: map[uint32]*linuxPlayer{}, mixer: mixer, lastPlay: time.Now()}
+		w.audio = &linuxAudio{root: w, sounds: map[uint32]*linuxSound{}, players: map[uint32]*linuxPlayer{}, mixer: mixer}
 		p = &linuxPlayer{owner: w, audio: w.audio, id: 1, source: driver.ImageSource{Data: audioTestWAV(time.Second)}, volume: 1,
 			loop: true, interval: 20 * time.Millisecond}
 		pcm, _, _, message := decodeSound(context.Background(), p.source.Data, time.Minute, trackDecodedBytes(time.Minute))

@@ -29,12 +29,11 @@ type linuxSound struct {
 
 // linuxAudio is one engine's audio service, on the GTK thread.
 type linuxAudio struct {
-	root     *window
-	sounds   map[uint32]*linuxSound
-	players  map[uint32]*linuxPlayer
-	mixer    *soundMixer
-	lastPlay time.Time
-	timer    uint32
+	root    *window
+	sounds  map[uint32]*linuxSound
+	players map[uint32]*linuxPlayer
+	mixer   *soundMixer
+	timer   uint32
 	// latencyReads wait for the mixer to reach PLAYING, which configures its latency.
 	latencyReads []latencyRead
 	// retired holds closed players' pipelines that were seeking: tearing down a flushing seek at once can block or contend with GStreamer's streaming thread, so a seeking pipeline goes once its seek finishes or times out.
@@ -293,7 +292,6 @@ func (a *linuxAudio) play(id uint32, req *driver.AudioRequest) {
 	if mixer := a.openMixer(); mixer != nil {
 		mixer.play(soundPlayback{id: id, playback: req.Playback, pcm: sound.pcm, volume: req.Volume, rate: req.Rate, pan: req.Pan, startAt: req.StartAt, loop: req.Loop,
 			limit: req.MaxPlaybacks, restricted: req.Restricted})
-		a.lastPlay = time.Now()
 		a.ensureTick()
 	} else {
 		a.playbackEnded(id, req.Playback)
@@ -306,7 +304,7 @@ func (a *linuxAudio) playbackEnded(sound, playback uint32) {
 	}
 }
 
-// readLatency answers with the output pipeline's latency once it plays. A read opens the output as a play does, and the idle sweep closes it again.
+// readLatency answers with the output pipeline's latency once it plays. A read opens the output as a play does.
 func (a *linuxAudio) readLatency(w *window, id uint32) {
 	a.checkOutput()
 	if a.openMixer() == nil {
@@ -314,7 +312,6 @@ func (a *linuxAudio) readLatency(w *window, id uint32) {
 		return
 	}
 	now := time.Now()
-	a.lastPlay = now
 	a.latencyReads = append(a.latencyReads, latencyRead{owner: w, id: id, until: now.Add(time.Second)})
 	a.answerLatency(now)
 	a.ensureTick()
@@ -454,13 +451,11 @@ func audioTick(handle uintptr) int32 {
 		a.mixer.startPending()
 		a.answerLatency(now)
 		a.mixer.feed(now)
-		if len(a.mixer.voices) == 0 && len(a.mixer.tracks) == 0 && len(a.latencyReads) == 0 && now.Sub(a.lastPlay) > 2*time.Second {
-			a.mixer.close()
-			a.mixer = nil
-		}
 	}
 	a.answerLatency(now)
-	active := a.releaseRetired(now) || a.mixer != nil
+	// The mixer stays open between plays, as NSH's does: its silent input keeps the pipeline live, so a play only adds a voice, and closing it here would run on the GTK thread. The tick stops once nothing is queued for the mixer.
+	busy := a.mixer != nil && (len(a.mixer.voices) > 0 || len(a.mixer.pending) > 0 || len(a.mixer.tracks) > 0 || len(a.latencyReads) > 0)
+	active := a.releaseRetired(now) || busy
 	for _, p := range a.players {
 		if p.tick(now) {
 			active = true
