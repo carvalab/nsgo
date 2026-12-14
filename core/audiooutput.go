@@ -74,6 +74,7 @@ func (cx *Scope) NewAudioOutput(conf AudioOutputConfig) (*AudioOutput, error) {
 			return n
 		}
 	}
+	enableService(t, driver.AudioEnabler.EnableAudio)
 	backend, err := factory.OpenAudioOutput(driver.AudioOutputConfig{
 		SampleRate: conf.SampleRate, Channels: conf.Channels, Latency: conf.Latency, Render: render, Interrupt: interrupt,
 	})
