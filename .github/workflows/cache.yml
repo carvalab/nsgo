@@ -271,3 +271,19 @@ jobs:
               fi
             done
           fi
+
+  # TEMPORARY: shows a hosted Linux job, as a fork's pull request runs, still restores the hosted Go cache; removed before merge.
+  hosted-probe:
+    name: Hosted restore probe
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+      - name: Vet the host's packages
+        run: go tool nsgo check
