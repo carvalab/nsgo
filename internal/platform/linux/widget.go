@@ -79,6 +79,7 @@ type (
 
 var (
 	viewType      uintptr
+	viewPassType  uintptr
 	viewTypeOnce  sync.Once
 	viewTypeErr   error
 	parentDispose uintptr // GtkWidget's dispose, chained up to
@@ -151,11 +152,21 @@ func registerViewType() error {
 			viewTypeErr = fmt.Errorf("GLib did not register NsgoView")
 			return
 		}
+		// A box-none view answers contains with false, so GTK's picking
+		// passes the pointer to what is under it. Only those views pay for
+		// a Go callback; plain views keep GTK's C border-box contains.
+		viewPassType = gTypeRegisterStaticSimple(gtkWidgetGetType(), cstr("NsgoPassView"), widget.classSize,
+			cbViewPassClassInit, widget.instanceSize, 0, 0)
+		if viewPassType == 0 {
+			viewTypeErr = fmt.Errorf("GLib did not register NsgoPassView")
+			return
+		}
 		// Range roles expose their value to AT-SPI only on widgets that
 		// are GtkAccessibleRange; set_current_value routes Orca / AT-SPI
 		// Value.setCurrentValue calls to increment/decrement actions.
 		info := gInterfaceInfo{init: cbRangeIfaceInit}
 		gTypeAddInterfaceStatic(viewType, gtkAccessibleRangeGetType(), &info)
+		gTypeAddInterfaceStatic(viewPassType, gtkAccessibleRangeGetType(), &info)
 	})
 	return viewTypeErr
 }
@@ -172,7 +183,20 @@ func viewClassInitCallback(class, data uintptr) {
 	setSlot(class, offSizeAllocate, cbViewSizeAllocate)
 	setSlot(class, offFocus, cbViewFocus)
 	setSlot(class, offSnapshot, cbViewSnapshot)
-	setSlot(class, offContains, cbViewContains)
+}
+
+// viewPassClassInitCallback is NsgoPassView's class init: NsgoView with
+// contains always false.
+func viewPassClassInitCallback(class, data uintptr) {
+	viewClassInitCallback(class, data)
+	setSlot(class, offContains, cbViewPassContains)
+}
+
+// viewPassContainsCallback is NsgoPassView's contains: a box-none view
+// takes no pointer itself, so GTK's pick passes through it to what is
+// under it, after trying its children as GTK's picking does.
+func viewPassContainsCallback(widget uintptr, x, y float64) int32 {
+	return 0
 }
 
 // viewDisposeCallback unparents the children, as GTK asks of widgets
@@ -228,37 +252,27 @@ func viewSnapshotCallback(widget, snapshot uintptr) {
 	r.w.snapshotView(r.v, snapshot)
 }
 
-// viewContainsCallback picks a view inside its frame, unless it is
-// hidden.
-func viewContainsCallback(widget uintptr, x, y float64) int32 {
-	r, ok := lookupWidget(widget)
-	if !ok {
-		return 0
-	}
-	if r.scrollContent {
-		return 0
-	}
-	if r.v == nil {
-		return boolInt(x >= 0 && y >= 0 && x < float64(gtkWidgetGetWidth(widget)) && y < float64(gtkWidgetGetHeight(widget)))
-	}
-	v := r.v
-	if v.style.Hidden || v.deleted || v.props.PointerEvents == driver.PointerEventsNone || v.props.PointerEvents == driver.PointerEventsBoxNone {
-		return 0
-	}
-	f := v.shownFrame()
-	return boolInt(x >= 0 && y >= 0 && x < float64(f.Size.Width) && y < float64(f.Size.Height))
-}
-
-// newViewWidget makes an NsgoView for v (nil: the surface) and keeps a
-// reference to it, which dropWidget releases.
-func (w *window) newViewWidget(v *view) uintptr {
+// newViewWidget makes an NsgoView (or NsgoPassView for pass) for v (nil:
+// the surface) and keeps a reference to it, which dropWidget releases.
+func (w *window) newViewWidget(v *view, pass bool) uintptr {
 	role := int32(-1)
+	t := viewType
 	if v != nil {
-		if r, ok := w.roles[v.id]; ok {
-			role = r
+		if !v.roleSet {
+			if r, ok := w.roles[v.id]; ok {
+				v.role = r
+			} else {
+				v.role = -1
+			}
+			v.roleSet = true
+		}
+		role = v.role
+		v.passWidget = pass
+		if pass {
+			t = viewPassType
 		}
 	}
-	widget := newAccessibleWidget(viewType, role)
+	widget := newAccessibleWidget(t, role)
 	gObjectRefSink(widget)
 	setWidget(widget, widgetRef{w: w, v: v})
 	if v != nil {
@@ -267,11 +281,13 @@ func (w *window) newViewWidget(v *view) uintptr {
 	return widget
 }
 
-// newScrollContentWidget makes the internal NsgoView container that holds a
+// newScrollContentWidget makes the internal NsgoPassView container that holds a
 // KindScroll's non-sticky direct children so offset-only scrolls translate one
-// widget instead of every child.
+// widget instead of every child. Using NsgoPassView lets GTK's picking test its
+// children and pass through the container itself to v's widget (or below a
+// box-none scroll view).
 func (w *window) newScrollContentWidget(v *view) uintptr {
-	widget := newAccessibleWidget(viewType, -1)
+	widget := newAccessibleWidget(viewPassType, -1)
 	gObjectRefSink(widget)
 	setWidget(widget, widgetRef{w: w, v: v, scrollContent: true})
 	if w.embedded && w.dir != 0 {
@@ -301,6 +317,47 @@ func (w *window) dropScrollContent(v *view) {
 	v.scrollContentChildAllocNeeded = false
 }
 
+// setViewPass makes v's widget an NsgoPassView when pass, or NsgoView
+// otherwise, when pointer-events changes to or from box-none. The old
+// widget's children move to the new one in order, and GTK allocates it
+// and places its children again on the next frame. The caller syncs
+// whether it can be a target.
+func (w *window) setViewPass(v *view, pass bool) {
+	if v == nil || v.widget == 0 || v.passWidget == pass {
+		return
+	}
+	old := v.widget
+	parent := gtkWidgetGetParent(old)
+	nw := w.newViewWidget(v, pass)
+	if parent != 0 {
+		gtkWidgetInsertBefore(nw, parent, old)
+	}
+	for c := gtkWidgetGetFirstChild(old); c != 0; c = gtkWidgetGetFirstChild(old) {
+		gtkWidgetInsertBefore(c, nw, 0)
+	}
+	if parent != 0 {
+		gtkWidgetSetChildVisible(nw, boolInt(!v.style.Hidden))
+		w.unparentWidget(old)
+	}
+	forgetWidget(old)
+	gObjectUnref(old)
+	v.widget = nw
+	v.allocated = false
+	v.allocNeeded = true
+	// Reapply what the old widget carried: accessibility, cursor and focus.
+	v.access = accessState{}
+	if v.props.LabelledBy != nil {
+		w.updateLabelRelation(v)
+	}
+	v.cursorSet, v.cursorKey = false, ""
+	v.focusable, v.editorFocusable = false, false
+	w.setCursor(v)
+	w.syncFocusable(nil)
+	if w.focus == v && v.entry != 0 {
+		w.focusEntry(v)
+	}
+	gtkWidgetQueueDraw(nw)
+}
 // dropWidget takes v's widget out of the tree and releases it.
 func (w *window) dropWidget(v *view) {
 	w.dropScrollContent(v)
@@ -718,7 +775,21 @@ func (w *window) invalidate(v *view, inv viewInvalidation) {
 func (w *window) showWidget(v *view) {
 	if v.widget != 0 {
 		gtkWidgetSetChildVisible(v.widget, boolInt(!v.style.Hidden))
+		w.syncCanTarget(v)
 	}
+}
+
+// syncCanTarget tells GTK that a hidden, deleted or pointer-events:none
+// view and its subtree take no pointer, so plain views keep GTK's own C
+// contains and no callback crosses into Go for each view. A box-none view
+// stays targetable so GTK reaches its children, and its NsgoPassView
+// contains returns false so the pick passes through the view itself.
+func (w *window) syncCanTarget(v *view) {
+	if v.widget == 0 || gtkWidgetSetCanTarget == nil {
+		return
+	}
+	target := !(v.style.Hidden || v.deleted || v.props.PointerEvents == driver.PointerEventsNone)
+	gtkWidgetSetCanTarget(v.widget, boolInt(target))
 }
 
 // allocateSurface reports the size GTK gave the surface and places the

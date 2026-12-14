@@ -834,7 +834,7 @@ func NewView(app engine.App, opts Options) (*View, error) {
 	}
 	w := newWindow(opts, true)
 	w.app, w.opts = app, opts
-	w.surface = w.newViewWidget(nil)
+	w.surface = w.newViewWidget(nil, false)
 	gtkWidgetSetHexpand(w.surface, 1)
 	gtkWidgetSetVexpand(w.surface, 1)
 	// Keys reach the surface while the focus is in it, which a press
@@ -1071,7 +1071,7 @@ func (w *window) createWindow(opts Options) {
 	}
 
 	w.box = gtkBoxNew(1, 0) // vertical
-	w.surface = w.newViewWidget(nil)
+	w.surface = w.newViewWidget(nil, false)
 	gtkWidgetSetHexpand(w.surface, 1)
 	gtkWidgetSetVexpand(w.surface, 1)
 	gtkBoxAppend(w.box, w.surface)
@@ -2191,12 +2191,14 @@ func (w *window) apply(b *driver.MountBatch) {
 					w.setDropOver(nil)
 				}
 				w.setValueDropProps(v, oldAcceptsValue)
+				if v.props.PointerEvents != oldPE {
+					w.setViewPass(v, v.props.PointerEvents == driver.PointerEventsBoxNone)
+					w.syncCanTarget(v)
+					pointerTargetsDirty, cursorDirty, inputRegionDirty = true, true, true
+				}
 				w.accessChanged(v)
 				if v.focusStopSelf() != oldStop {
 					focusSingles = append(focusSingles, v)
-				}
-				if v.props.PointerEvents != oldPE {
-					pointerTargetsDirty, cursorDirty, inputRegionDirty = true, true, true
 				}
 				if v.props.Selectable != oldSel || v.props.SelectionArea != oldArea {
 					cursorDirty = true
@@ -2429,7 +2431,7 @@ func (w *window) create(id driver.NodeID, kind driver.ViewKind) {
 	// A new view has the default style and no props or events: the core
 	// sends them only when they differ.
 	v := &view{win: w, id: id, kind: kind, style: driver.DefaultViewStyle, born: w.batch}
-	v.widget = w.newViewWidget(v)
+	v.widget = w.newViewWidget(v, false)
 	w.views[id] = v
 	if kind == driver.KindModal {
 		w.modalCount++

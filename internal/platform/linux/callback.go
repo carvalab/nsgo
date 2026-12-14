@@ -81,11 +81,12 @@ var (
 	cbShield               uintptr
 	cbTouch                uintptr
 	cbViewClassInit        uintptr
+	cbViewPassClassInit    uintptr
+	cbViewPassContains     uintptr
 	cbViewDispose          uintptr
 	cbViewSizeAllocate     uintptr
 	cbViewFocus            uintptr
 	cbViewSnapshot         uintptr
-	cbViewContains         uintptr
 	cbRangeIfaceInit       uintptr
 	cbRangeSetCurrentValue uintptr
 	cbVideoPrepared        uintptr
@@ -177,11 +178,12 @@ func init() {
 	cbShield = newCallback(shieldCallback)
 	cbTouch = newCallback(touchCallback)
 	cbViewClassInit = newCallback(viewClassInitCallback)
+	cbViewPassClassInit = newCallback(viewPassClassInitCallback)
+	cbViewPassContains = newCallback(viewPassContainsCallback)
 	cbViewDispose = newCallback(viewDisposeCallback)
 	cbViewSizeAllocate = newCallback(viewSizeAllocateCallback)
 	cbViewFocus = newCallback(viewFocusCallback)
 	cbViewSnapshot = newCallback(viewSnapshotCallback)
-	cbViewContains = newCallback(viewContainsCallback)
 	cbRangeIfaceInit = newCallback(rangeIfaceInitCallback)
 	cbRangeSetCurrentValue = newCallback(rangeSetCurrentValueCallback)
 

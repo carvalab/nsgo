@@ -20,7 +20,10 @@ import (
 // widget.
 type view struct {
 	win              *window
-	widget           uintptr // NsgoView
+	widget           uintptr // NsgoView, or NsgoPassView for a box-none view
+	passWidget       bool    // widget is NsgoPassView
+	role             int32   // GtkAccessibleRole the widget was made with
+	roleSet          bool
 	id               driver.NodeID
 	kind             driver.ViewKind
 	parent           *view
