@@ -161,6 +161,9 @@ type Tree struct {
 	backs         []*backHandler
 	// regions are the live regions, which the views do not number: an owner may have no view but a region, as a Holder's content may (keyPlaces).
 	regions map[*node]struct{}
+	// lazyEachs are the lazy Each mounts whose placeholders the tree sizes
+	// and materializes as they come near their scroll view's viewport.
+	lazyEachs []lazyEach
 	// peeking is the screen a back gesture may uncover (Tree.peek).
 	peeking *node
 	// previewing is the back handler whose BackOptions.Preview a back
@@ -422,6 +425,8 @@ type nodeExtra struct {
 	// place is the holder a place region shows; held the holder whose
 	// content this region is.
 	place, held *Holder
+	// placeholder is the unbuilt row of a lazy Each this view stands in for.
+	placeholder rowPlaceholder
 	// elem is the Element the node is, which its own owner releases.
 	elem *Element
 	// selection holds rich Markdown/HTML selection semantics when set (e.g. by base/textview).

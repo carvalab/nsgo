@@ -1,6 +1,11 @@
 package core
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+
+	"github.com/nsgo-dev/nsgo/internal/driver"
+)
 
 // Regions are spans of their parent's children that change: each owns
 // the scope its nodes were built under and disposes it when they go.
@@ -147,13 +152,204 @@ func (e *each[T, K]) withAfter(after func(cx *Scope, row Node) Node) Node {
 
 func (e *each[T, K]) Render(*Scope) Node { return e }
 
+const (
+	// eachEagerRows is how many rows a lazy Each builds as it is made,
+	// wherever they are, as NSH's EAGER_ROWS: a short list is never lazy,
+	// and the first rows give the placeholders their size.
+	eachEagerRows = 32
+	// eachPlaceholderHeight is how high a placeholder row starts before
+	// rows built beside it give its size, as NSH's PLACEHOLDER_HEIGHT.
+	eachPlaceholderHeight Points = 44
+)
+
+// rowPlaceholder is an unbuilt row of a lazy Each in a culling scroll
+// view: one placeholder view, sized by an estimate, in the row's place
+// until the row comes near the viewport and is built.
+type rowPlaceholder interface {
+	materializeRow(t *Tree)
+}
+
+// lazyEach is a lazy Each's state, settled by the tree after layout.
+type lazyEach interface {
+	// settlePlaceholders sizes the unbuilt rows from the rows built beside
+	// them, and reports whether the Each's region is still in the tree.
+	settlePlaceholders(t *Tree) bool
+}
+
 // eachRow is one row of an Each.
-type eachRow[T any] struct {
+type eachRow[T any, K comparable] struct {
 	scope *Scope
 	item  *Signal[T]
 	index *Signal[int]
-	node  *node // the row's region
+	node  *node // the row's region, or its placeholder view while unbuilt
 	gen   uint64
+	// st, pending and at hold a lazy row not built yet; st is nil once built.
+	st      *eachState[T, K]
+	pending T
+	at      int
+}
+
+// eachState is a lazy Each mount's placeholders and their size estimate.
+type eachState[T any, K comparable] struct {
+	e       *each[T, K]
+	owner   *Scope
+	region  *node
+	same    func(a, b T) bool
+	est     Points
+	pending int
+}
+
+// dispose releases the row's scope and removes its node.
+func (r *eachRow[T, K]) dispose(t *Tree) {
+	if r.scope != nil {
+		r.scope.Dispose()
+	}
+	r.st = nil
+	t.discard(r.node)
+}
+
+// buildRow builds and mounts the row's nodes in its region.
+func (e *each[T, K]) buildRow(t *Tree, r *eachRow[T, K]) {
+	t.within(r.scope, func() {
+		row := e.row(r.scope, r.item.Get, r.index.Get)
+		mounted := row
+		if e.wrap != nil {
+			mounted = e.wrap(r.scope, row)
+		}
+		t.mount(r.scope, r.node, mounted)
+		if e.after != nil {
+			t.mount(r.scope, r.node, e.after(r.scope, row))
+		}
+	})
+}
+
+// materializeRow builds a lazy row, replacing its placeholder in place.
+func (r *eachRow[T, K]) materializeRow(t *Tree) {
+	st := r.st
+	if st == nil || r.node == nil || r.node.deleted {
+		return
+	}
+	old := r.node
+	r.scope = &Scope{}
+	st.owner.adopt(r.scope)
+	r.item = NewSignalFunc(r.scope, r.pending, st.same)
+	r.index = NewSignal(r.scope, r.at)
+	r.node = t.newRegion(st.region, r.scope)
+	r.st = nil
+	var zero T
+	r.pending = zero
+	st.pending--
+	st.e.buildRow(t, r)
+	t.replaceChild(st.region, old, r.node)
+	t.discard(old)
+}
+
+// settlePlaceholders sizes each placeholder as the rows built beside it in
+// the same Each are on average, keeping an estimate within 5% and a point.
+func (st *eachState[T, K]) settlePlaceholders(t *Tree) bool {
+	r := st.region
+	if r.deleted {
+		return false
+	}
+	if st.pending == 0 {
+		return true
+	}
+	var sum Points
+	var count, unbuilt int
+	for _, c := range r.children {
+		if c.deleted {
+			continue
+		}
+		if c.placeholderRow() != nil {
+			unbuilt++
+			continue
+		}
+		var top, bottom Points
+		found := false
+		for _, k := range c.flatChildren() {
+			if k.deleted || k.kind == 0 || k.frame.Size.Height <= 0 {
+				continue
+			}
+			f := k.frame
+			if !found {
+				top, bottom, found = f.Origin.Y, f.Origin.Y+f.Size.Height, true
+			} else {
+				top = min(top, f.Origin.Y)
+				bottom = max(bottom, f.Origin.Y+f.Size.Height)
+			}
+		}
+		if found && bottom > top {
+			sum += bottom - top
+			count++
+		}
+	}
+	if count == 0 || unbuilt == 0 {
+		return true
+	}
+	avg := sum / Points(count)
+	diff := avg - st.est
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff <= max(st.est*0.05, 1) {
+		return true
+	}
+	st.est = avg
+	for _, p := range r.children {
+		if !p.deleted && p.placeholderRow() != nil {
+			t.setPlaceholderHeight(p, avg)
+		}
+	}
+	return true
+}
+
+// newPlaceholderRow makes the view standing in for one row of a lazy Each
+// until the row is built: one view, the height of the estimate, with no
+// bindings of its own.
+func (t *Tree) newPlaceholderRow(parent *node, owner *Scope, h Points, ph rowPlaceholder) *node {
+	n := t.newNode(driver.KindView, parent, owner)
+	n.setBase(t, &Style{Height: Pt(h), FlexShrink: NoShrink})
+	t.restyle(n)
+	t.syncPosition(n)
+	n.ownExtra().placeholder = ph
+	return n
+}
+
+// placeholderRow returns n's unbuilt row of a lazy Each, or nil.
+func (n *node) placeholderRow() rowPlaceholder {
+	if n.nodeExtra == &zeroExtra {
+		return nil
+	}
+	return n.placeholder
+}
+
+// setPlaceholderHeight changes a placeholder's estimated height.
+func (t *Tree) setPlaceholderHeight(n *node, h Points) {
+	if n.base.Height == Pt(h) {
+		return
+	}
+	s := *n.base
+	s.Height = Pt(h)
+	n.setBase(t, &s)
+	t.restyle(n)
+	t.markLayout(n)
+}
+
+// replaceChild puts n in the place old held among region's children, where
+// newRegion left n last.
+func (t *Tree) replaceChild(region, old, n *node) {
+	i := slices.Index(region.children, old)
+	if i < 0 {
+		return
+	}
+	if j := slices.Index(region.children, n); j >= 0 && j != i {
+		region.children = slices.Delete(region.children, j, j+1)
+		if j < i {
+			i--
+		}
+	}
+	region.children[i] = n
+	t.childrenChanged(region)
 }
 
 // mount implements regionMounter: one render effect matches rows to keys.
@@ -163,30 +359,38 @@ func (e *each[T, K]) mount(t *Tree, region *node, owner *Scope) {
 	if plainValue(reflect.TypeFor[T]()) {
 		same = func(a, b T) bool { return any(a) == any(b) }
 	}
-	rows := map[K]*eachRow[T]{}
-	var extra []*eachRow[T] // rows of duplicate keys, built again each run
+	// In a culling scroll view, rows not yet built wait as placeholders
+	// until the cull brings them near the viewport.
+	var st *eachState[T, K]
+	if t.cullScope(region) != nil && !t.views.off {
+		st = &eachState[T, K]{e: e, owner: owner, region: region, same: same, est: eachPlaceholderHeight}
+		t.lazyEachs = append(t.lazyEachs, st)
+	}
+	rows := map[K]*eachRow[T, K]{}
+	var extra []*eachRow[T, K] // rows of duplicate keys, built again each run
 	var order []*node
 	var gen uint64
 	owner.renderEffect(func() {
 		items := e.items()
 		owner.Untrack(func() {
 			gen++
-			var nextExtra []*eachRow[T]
+			var nextExtra []*eachRow[T, K]
 			if len(items) == 0 {
 				for _, r := range rows {
-					r.scope.Dispose()
-					t.discard(r.node)
+					r.dispose(t)
 				}
 				if len(rows) > 64 {
-					rows = map[K]*eachRow[T]{}
+					rows = map[K]*eachRow[T, K]{}
 				} else {
 					clear(rows)
 				}
 				for _, r := range extra {
-					r.scope.Dispose()
-					t.discard(r.node)
+					r.dispose(t)
 				}
 				extra = nil
+				if st != nil {
+					st.pending = 0
+				}
 				t.setChildren(region, nil)
 				if cap(order) > 64 {
 					order = nil
@@ -198,34 +402,33 @@ func (e *each[T, K]) mount(t *Tree, region *node, owner *Scope) {
 			} else {
 				order = order[:0]
 			}
-			unique := 0
+			unique, pending := 0, 0
 			for i, it := range items {
 				k := e.key(it)
 				r, exists := rows[k]
 				if exists && r.gen != gen {
 					r.gen = gen
 					unique++
-					r.item.Set(it)
-					r.index.Set(i)
+					if r.scope != nil {
+						r.item.Set(it)
+						r.index.Set(i)
+					} else {
+						r.pending, r.at = it, i
+					}
 				} else {
 					dup := exists // already claimed in this generation
-					r = &eachRow[T]{scope: &Scope{}, gen: gen}
-					owner.adopt(r.scope)
-					r.item = NewSignalFunc(r.scope, it, same)
-					r.index = NewSignal(r.scope, i)
-					r.node = t.newRegion(region, r.scope)
-					item, index := r.item.Get, r.index.Get
-					t.within(r.scope, func() {
-						row := e.row(r.scope, item, index)
-						mounted := row
-						if e.wrap != nil {
-							mounted = e.wrap(r.scope, row)
-						}
-						t.mount(r.scope, r.node, mounted)
-						if e.after != nil {
-							t.mount(r.scope, r.node, e.after(r.scope, row))
-						}
-					})
+					r = &eachRow[T, K]{gen: gen}
+					if st != nil && i >= eachEagerRows {
+						r.st, r.pending, r.at = st, it, i
+						r.node = t.newPlaceholderRow(region, owner, st.est, r)
+					} else {
+						r.scope = &Scope{}
+						owner.adopt(r.scope)
+						r.item = NewSignalFunc(r.scope, it, same)
+						r.index = NewSignal(r.scope, i)
+						r.node = t.newRegion(region, r.scope)
+						e.buildRow(t, r)
+					}
 					if dup {
 						nextExtra = append(nextExtra, r)
 					} else {
@@ -233,22 +436,26 @@ func (e *each[T, K]) mount(t *Tree, region *node, owner *Scope) {
 						unique++
 					}
 				}
+				if r.scope == nil {
+					pending++
+				}
 				order = append(order, r.node)
 			}
 			if len(rows) > unique {
 				for k, r := range rows {
 					if r.gen != gen {
 						delete(rows, k)
-						r.scope.Dispose()
-						t.discard(r.node)
+						r.dispose(t)
 					}
 				}
 			}
 			for _, r := range extra {
-				r.scope.Dispose()
-				t.discard(r.node)
+				r.dispose(t)
 			}
 			extra = nextExtra
+			if st != nil {
+				st.pending = pending
+			}
 			t.setChildren(region, order)
 			clear(order)
 			order = order[:0]

@@ -85,7 +85,14 @@ func (t *Tree) SetViewPacing(on bool) {
 			t.makeNow(n)
 		}
 		for _, n := range t.nodes {
-			if n != nil && !n.deleted && !n.created && (n.hidden || n.pace == paceCulled) && !t.detached(n) {
+			if n == nil || n.deleted {
+				continue
+			}
+			if ph := n.placeholderRow(); ph != nil {
+				ph.materializeRow(t)
+				continue
+			}
+			if !n.created && (n.hidden || n.pace == paceCulled) && !t.detached(n) {
 				t.makeNow(n)
 			}
 		}
@@ -133,6 +140,14 @@ func (t *Tree) wouldHoldView(p, c *node, made int) bool {
 // Tree.waiting when it should pace over frames or marking it culled when it
 // is far from every scroll view's viewport.
 func (t *Tree) holdView(p, c *node) bool {
+	if ph := c.placeholderRow(); ph != nil {
+		// A placeholder never makes a view of its own: the cull builds its
+		// row when it comes near, and with nothing culling it, now.
+		if t.views.off || t.cullScope(p) == nil {
+			ph.materializeRow(t)
+		}
+		return true
+	}
 	if t.deferHidden(c) {
 		if c.pace == paceWaiting {
 			c.pace = 0
@@ -289,6 +304,7 @@ func (t *Tree) syncCulled() {
 		return
 	}
 	t.cullDirty = false
+	t.settlePlaceholders()
 	var pinned map[*node]bool
 	pin := func(n *node) {
 		for ; n != nil; n = n.nativeParent() {
@@ -353,10 +369,29 @@ func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool) {
 	}
 }
 
+// settlePlaceholders sizes the placeholders of every lazy Each from the rows
+// built beside them, dropping those whose region left the tree.
+func (t *Tree) settlePlaceholders() {
+	live := t.lazyEachs[:0]
+	for _, st := range t.lazyEachs {
+		if st.settlePlaceholders(t) {
+			live = append(live, st)
+		}
+	}
+	clear(t.lazyEachs[len(live):])
+	t.lazyEachs = live
+}
+
 // cullChild evaluates c under scroll view scope: when made and far past
 // the reclaim margin it releases its views; when unmade and culled, it
 // makes it or queues it when it came within the overscan window.
 func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
+	if ph := c.placeholderRow(); ph != nil {
+		if !c.hidden && sightWithin(c, cullOverscan) == 0 {
+			ph.materializeRow(t)
+		}
+		return true
+	}
 	if c.created {
 		if !t.reclaimable(c, pinned) || sightWithin(c, cullReclaim) <= 0 {
 			return false
