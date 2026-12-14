@@ -51,7 +51,7 @@ What NSH added between 0.4.0 and 0.5.0 that NSGo has not, in the order to build 
 
 ## From 0.6.0 to 0.9.0
 
-What NSH added from 0.6.0 to 0.9.0 that NSGo has not, in the order to build it. A probe of NSGo's own found each one absent on `main` (`a191f9ca`, 2026-12-14); what NSGo already has of NSH's newer work, such as shared-element moves (`View.MatchID`), lazy lists, folder and save dialogs and Android's predictive back preview, is left out.
+What NSH added from 0.6.0 to 0.9.0 that NSGo has not, in the order to build it. A probe of NSGo's own found each one absent on `main` (`a191f9ca`, 2026-12-14); what NSGo already has of NSH's newer work, such as shared-element moves (`View.MatchID`), folder and save dialogs, a terminal's function keys and Android's predictive back preview, is left out.
 
 | Item | NSH reference | Done when |
 | --- | --- | --- |
@@ -62,18 +62,19 @@ What NSH added from 0.6.0 to 0.9.0 that NSGo has not, in the order to build it. 
 | Named actions and keymaps | #3957 | Apps bind keys to named actions in key contexts that a focused subtree turns on, and a user's YAML keymap rebinds them; only a view's own bindings exist now |
 | Container queries | #4842 | Class styles take `@container`, `@md:` and `@[480px]:`, so a component styles itself by the width its container gives it, never by device |
 | Scroll bars clear of floating bars | #2403, #2458, #3170 | `core.Scroll`, `core.List` and `base/editor` take an inset that keeps the scroll bar clear of bars floating over the content, on every backend |
-| Images freed in the background on Apple's platforms | #4991, #5088 | macOS and iOS drop their decoded image caches when the app goes to the background, as Android does on `TRIM_MEMORY_UI_HIDDEN`; they drop them now only when the system reports memory pressure |
-| Update downloads that recover | #2800, #3190 | Linux's and Android's direct downloads (`internal/platform/updatedownload`) retry transient failures, time out a stalled body and fetch a patch from the previous version; they resume with HTTP Range already (#2489) |
+| Images freed in the background on Apple's platforms | #4991, #5088 | macOS and iOS drop their decoded image caches when the app goes to the background, as Android does on `TRIM_MEMORY_UI_HIDDEN`; they drop them now only when the app lowers the cache's limit or the system reports memory pressure |
+| Update downloads that recover | #2800, #3190 | Linux's and Android's direct downloads (`internal/platform/updatedownload`) retry transient failures, time out a stalled body and fetch a patch from the previous version; they resume with HTTP Range already, as NSH's #2489 does |
 | Editor snippets and scrolling | #3790, #3171 | A `base/editor` completion expands a snippet and Tab walks its placeholders, and `Editor` reports its scrolling; `CompletionItem` inserts plain text now |
 | Rich editor's menu on a right click | #4697 | A right click in a `RichEditor` opens the edit menu |
 | Component props | #3538, #2873, #2354 | `base.Select` reports its search query and lets the app own it, `base.Tabs` takes an orientation that picks its arrow keys, and the system alert takes a text field |
-| System menus from buttons on phones | #1736 | A button opens the system's menu on iOS and Android, as `Scope.PopupMenu` does on the desktops |
+| System menus from buttons on phones | #1736, #2549 | A button opens the system's menu on iOS and Android, as `Scope.PopupMenu` does on the desktops |
 | Styles | #3774, #2894, #4145 | `core.Style` takes a first-line text indent and a rounded inset clip path that transitions, and `Blur` filters transition |
 | Input methods | #2600, #4481 | `Input` inserts text at the selection as one native edit, NSGo's [#4322](https://github.com/nsgo-dev/nsgo/issues/4322), and the app can end a composition |
-| Clipboard and translations | #2753, #2806 | A clipboard write reports whether it reached the system, and an app loads translations at run time, NSGo's [#4328](https://github.com/nsgo-dev/nsgo/issues/4328) |
+| Clipboard and translations | #2753, #2806 | `SetClipboard` reports whether its write reached the system, as `WriteClipboardItems` does, and an app loads translations at run time, NSGo's [#4328](https://github.com/nsgo-dev/nsgo/issues/4328) |
 | Windows' full screen and title bar | #4536, #4608 | F11 toggles full screen on the window that got it, and an app's title bar moves the caption buttons by an offset |
-| Function keys in terminals | #3705 | The TUI backend sends F1–F12, modified cursor and editing keys, and Alt as Meta |
 | Android backups | #3854 | `nsgo.yaml` turns off `android:allowBackup` |
+| Web views kept to their hosts | #3474 | `core.WebView` takes the hosts its pages may navigate to and refuses the rest; it now takes only `MessageOrigins` for messages |
+| More props | #4748, #4053, #4731, #4472, #3510 | Classes turn font smoothing on (`antialiased` is a no-op now), a `Shader` renders its frames at fewer pixels, the `RichEditor` keeps a revealed selection a margin clear of overlays, `base.Calendar` shows a month the app picks while it has no value, and `base.OtpInput` takes letters as well as digits |
 | Slider axes for screen readers | #3699 | A vertical `base.Slider` reports its axis to every screen reader |
 
 ### After 0.9.0
