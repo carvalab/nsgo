@@ -368,3 +368,4 @@ go run ./tools/perfcheck compare -nsgo /tmp/nsgo-android-120hz/combined.json \
 | `ops` and mount items in a commit | Mount items | NSGo's commit does not count ops |
 | Linux and Windows log one line of readings a second | Every native target shows macOS's panel | One monitor, read the same way on every target |
 | Windows draws the whole window for a paint the system asks for with nothing queued | It draws nothing | The flip model's last frame is still on screen; PrintWindow's captures asked for such paints |
+| GTK calls into a view in Rust | GTK calls Go through purego's callback (`purego.callbackWrap`, `reflect.Value.Call` under `runtime.cgocallbackg`): with 1,000 rows, about 1,200 hit tests an input event ([hit tests on Linux](../roadmap.md#performance-against-nshs-baselines)) | NSGo reaches system libraries without cgo |
