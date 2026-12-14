@@ -58,3 +58,32 @@ func TestLinuxAudioMixerStaysOpenWhenIdle(t *testing.T) {
 		}
 	})
 }
+
+// TestLinuxAudioSilenceBetweenPlaysIsNotAGap ports NSH's the_silence_between_plays_is_not_a_gap (sound.rs:816-825): an audio sink drops a gap rather than writing it, which loses its place in the output and cuts the first milliseconds of the next play.
+func TestLinuxAudioSilenceBetweenPlaysIsNotAGap(t *testing.T) {
+	if !loadSound() {
+		t.Skip("GStreamer audio is unavailable")
+	}
+	mixer := soundMixerTo("appsink name=output max-buffers=0")
+	if mixer == nil {
+		t.Fatal("the native mixer did not open its test output")
+	}
+	defer mixer.close()
+	sink := gstBinGetByName(mixer.pipeline, cstr("output"))
+	if sink == 0 {
+		t.Fatal("the mixer has no test output")
+	}
+	defer gstObjectUnref(sink)
+	sample := gstAppSinkTryPullSample(sink, uint64(100*time.Millisecond))
+	if sample == 0 {
+		t.Fatal("the mixer produced no sample")
+	}
+	defer gstMiniObjectUnref(sample)
+	buffer := gstSampleGetBuffer(sample)
+	if buffer == 0 {
+		t.Fatal("the mixer's sample holds no buffer")
+	}
+	if gstBufferGetFlags(buffer)&gstBufferFlagGap != 0 {
+		t.Fatal("the silence between plays is a gap, which a sink drops and which cuts the start of the next play")
+	}
+}

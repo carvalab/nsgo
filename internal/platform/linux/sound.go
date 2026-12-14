@@ -32,6 +32,8 @@ const (
 	gstMessageDeviceAdded   = gstMessageExtended + 1
 	gstMessageDeviceRemoved = gstMessageExtended + 2
 	gstMessageDeviceChanged = gstMessageExtended + 7
+	// GST_BUFFER_FLAG_GAP is GST_MINI_OBJECT_FLAG_LAST << 7, which is (1 << 4) << 7 (gstbuffer.h).
+	gstBufferFlagGap = 1 << 11
 )
 
 var (
@@ -63,6 +65,7 @@ var (
 	gstBufferGetSize          func(uintptr) uintptr
 	gstBufferExtract          func(uintptr, uintptr, unsafe.Pointer, uintptr) uintptr
 	gstSampleGetBuffer        func(uintptr) uintptr
+	gstBufferGetFlags         func(uintptr) uint32
 	gstAppSrcPushBuffer       func(uintptr, uintptr) int32
 	gstAppSrcEndOfStream      func(uintptr) int32
 	gstAppSinkTryPullSample   func(uintptr, uint64) uintptr
@@ -130,6 +133,7 @@ func loadSound() bool {
 			bind(&gstBufferGetSize, "gst_buffer_get_size")
 			bind(&gstBufferExtract, "gst_buffer_extract")
 			bind(&gstSampleGetBuffer, "gst_sample_get_buffer")
+			bind(&gstBufferGetFlags, "gst_buffer_get_flags")
 			bind(&gstQueryNewLatency, "gst_query_new_latency")
 			bind(&gstElementQuery, "gst_element_query")
 			bind(&gstQueryParseLatency, "gst_query_parse_latency")
@@ -436,8 +440,9 @@ func newSoundMixer(ended func(uint32, uint32)) *soundMixer {
 	return m
 }
 
+// soundMixerTo builds the mixer's pipeline into output. Its silence is a sine of no frequency, zeros, rather than the `silence` wave: that one's buffers are gaps, which an audio sink drops rather than writes, so it loses its place in the output and cuts the first milliseconds of the next play (NSH's sound.rs:345-365).
 func soundMixerTo(output string) *soundMixer {
-	desc := "audiotestsrc is-live=true wave=silence samplesperbuffer=480 ! " + soundCaps +
+	desc := "audiotestsrc is-live=true wave=sine freq=0 samplesperbuffer=480 ! " + soundCaps +
 		" ! audiomixer name=mixer ignore-inactive-pads=true ! audioconvert ! capsfilter name=mono caps=\"audio/x-raw,channels=2\" ! audioconvert ! " +
 		soundCaps + " ! audioconvert ! audioresample ! " + output
 	pipeline, message := soundPipeline(desc)

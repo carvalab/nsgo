@@ -449,11 +449,10 @@ func audioTick(handle uintptr) int32 {
 	if a.mixer != nil {
 		a.mixer.sweep(now, 0)
 		a.mixer.startPending()
-		a.answerLatency(now)
 		a.mixer.feed(now)
 	}
 	a.answerLatency(now)
-	// The mixer stays open between plays, as NSH's does: its silent input keeps the pipeline live, so a play only adds a voice, and closing it here would run on the GTK thread. The tick stops once nothing is queued for the mixer.
+	// The mixer stays open between plays, as NSH's; the tick stops once nothing is queued.
 	busy := a.mixer != nil && (len(a.mixer.voices) > 0 || len(a.mixer.pending) > 0 || len(a.mixer.tracks) > 0 || len(a.latencyReads) > 0)
 	active := a.releaseRetired(now) || busy
 	for _, p := range a.players {
