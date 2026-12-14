@@ -4,6 +4,8 @@ How scroll views behave and report, and how `List` windows, measures, anchors an
 
 ## Scrolling
 
+A plain `Scroll` culls content far from its viewport, as NSH's content culling (`cull.go`): views more than one viewport outside the viewport, in viewports on each side, are not made, and native views more than three viewports away are spent and released again, keeping every Go node, its frame, refs, focus and scroll/selection state. Views in sight are made at once and the overscan is paced over frames ([performance](performance.md#keeping-frames-cheap)). Sticky, follower, overlay, transformed or animated views, `OnLayout`, `OnTextLayout`, focused and focused-ancestor views, inputs, selectable views and hidden `DisplayNone` views keep their views. `List` windows its rows itself, and zooming scroll views and content under a transform are not culled.
+
 A scroll view follows NSH's `scrolling-and-lists.md`: `ScrollBehavior` holds paging, snapping, deceleration, bounces, the content inset and the keyboard props of `Scroll` and `List`, and `ScrollConfig` carries it with refreshing and zooming in `ItemScrollConfig`.
 
 - Offsets are UIKit's `contentOffset`: a `ContentInset` makes them negative at the start. `ContentOffset` is an `ItemScrollTo` sent after the first commit.

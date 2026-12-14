@@ -60,6 +60,7 @@ type Tree struct {
 	size         Size
 	changed      bool
 	deleted      []NodeID // retired nodes kept for command cancellation, created or not
+	released     []NodeID // views culled far from a scroll viewport, their Go nodes kept
 	commands     []driver.MountItem
 	hapticActive bool
 	moves        []move
@@ -103,6 +104,8 @@ type Tree struct {
 	shaderStarts []NodeID
 	navTops      map[*node]*node
 	lists        []*node
+	scrolls      []*node
+	cullDirty    bool
 	pips         []*node
 	accessories  []*node
 	// labels registers elements declaring label associations; labelled also holds controls named by those labels in the previous round.
@@ -1107,6 +1110,10 @@ func newTree(root *Scope, text driver.TextEngine, id uint32) *Tree {
 	// Prepared texts belong to this tree even when its platform will receive no final commit, as when an embedded engine stops.
 	root.addCleanup(func() { t.discard(t.view) })
 	if devtools.Available && root.rt.dev != nil {
+		// An app the automation agent drives makes every view its steps reach, below a scroll view's fold too: the agent keeps a model of the views the platform received (nsgotest's Batch), which a culled row has none of. NSH's test agent turns content culling off for the same reason (nsh-testing agent.rs, engine_started).
+		if devtools.Automation != nil {
+			t.SetViewPacing(false)
+		}
 		// An app that opens windows has a first tree of its own that shows no view (RootOptions.Windows): DevTools pages leave it out, while the automation's agent follows it for the app's alerts and main menu.
 		t.devSurface = &devSurface{t}
 		devtools.Register(t.devSurface, t.listed())
@@ -3020,6 +3027,7 @@ func (t *Tree) mountScroll(cx *Scope, parent *node, v Scroll) {
 		t.bindBool(cx, n, v.Busy, &n.ownProps().Busy)
 	}
 	t.setRef(n, v.Ref)
+	t.scrolls = append(t.scrolls, n)
 	n.ownExtra().scroll = &scrollNode{config: driver.ScrollConfig{Horizontal: v.Horizontal, HideIndicator: v.HideIndicator}, effects: v.EdgeEffects,
 		ownBar: v.Bar, hideIndicator: v.HideIndicator}
 	t.bindScrollSpec(cx, n, scrollSpec{behavior: v.Behavior, behaviorFunc: v.BehaviorFunc, offset: v.ContentOffset,

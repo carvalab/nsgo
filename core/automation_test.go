@@ -140,3 +140,27 @@ func TestAgentKeepsSharedBatches(t *testing.T) {
 		t.Error("a reported batch changed after the next commit: its items are not copies")
 	}
 }
+
+// TestAgentSeesEveryRowOfAScrollFarOutOfSight checks that the agent sees every
+// row of a scroll far out of sight: a test's steps reach every view, below its scroll view's
+// fold too, so no row waits culled without a native view to find.
+func TestAgentSeesEveryRowOfAScrollFarOutOfSight(t *testing.T) {
+	a := automate(t)
+	w := newWindows(t, func(cx *Scope) {
+		cx.SetMainView(func(cx *Scope) Node {
+			rows := make([]Node, 100)
+			for i := range rows {
+				rows[i] = Text{Content: "Row " + strconv.Itoa(i), TestID: "row-" + strconv.Itoa(i)}
+			}
+			return Scroll{TestID: "list", Style: Style{Height: Pt(200)}, Children: rows}
+		})
+	})
+	defer w.root.Dispose()
+	graph := w.app.rt.dev.graph
+	for _, s := range a.registered {
+		if s.Graph() == graph && a.sent(s, textIs("Row 99")) {
+			return
+		}
+	}
+	t.Fatal("no surface reported row 99, far below the scroll view's fold: automation find cannot reach it")
+}

@@ -31,35 +31,7 @@ func (t *Tree) Remount() {
 			t.commands = append(t.commands, driver.MountItem{Kind: driver.ItemScrollTo, ID: n.id, Point: sc.Offset})
 			sc.Issue(true, false, sc.Offset)
 		}
-		if in := n.input; in != nil && in.config.Multiline {
-			in.scroll.Reset()
-		}
-		if n.canvas != nil {
-			n.canvas.fresh = true
-		}
-		if n.shader != nil {
-			n.shader.fresh = true
-		}
-		if n.gpu != nil {
-			n.gpu.fresh = true
-		}
-		if n.fx != nil {
-			n.fx.fresh = true
-		}
-		if n.native != nil {
-			n.native.sent, n.native.bound, n.native.named = nil, nil, false
-		}
-		if n.screen != nil {
-			n.screen.sentOK = false
-		}
-		if n.anim != nil {
-			n.anim.sent = [driver.PropCount]uint32{}
-		}
-		if n.bound != nil {
-			b := *n.bound
-			n.nodeExtra.bound = nil
-			t.rebind(n, b)
-		}
+		t.forgetNativeParts(n)
 	}
 	clear(t.waiting)
 	t.waiting = t.waiting[:0]
@@ -69,4 +41,39 @@ func (t *Tree) Remount() {
 	}
 	t.remounting = true
 	t.full, t.changed = true, true
+	t.cullDirty = true
+}
+
+// forgetNativeParts marks what n's native view carried beyond its style and
+// children to send again: Remount and a culled row's released view.
+func (t *Tree) forgetNativeParts(n *node) {
+	if in := n.input; in != nil && in.config.Multiline {
+		in.scroll.Reset()
+	}
+	if n.canvas != nil {
+		n.canvas.fresh = true
+	}
+	if n.shader != nil {
+		n.shader.fresh = true
+	}
+	if n.gpu != nil {
+		n.gpu.fresh = true
+	}
+	if n.fx != nil {
+		n.fx.fresh = true
+	}
+	if n.native != nil {
+		n.native.sent, n.native.bound, n.native.named = nil, nil, false
+	}
+	if n.screen != nil {
+		n.screen.sentOK = false
+	}
+	if n.anim != nil {
+		n.anim.sent = [driver.PropCount]uint32{}
+	}
+	if n.bound != nil {
+		b := *n.bound
+		n.nodeExtra.bound = nil
+		t.rebind(n, b)
+	}
 }

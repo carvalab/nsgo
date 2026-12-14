@@ -48,6 +48,14 @@ const (
 const (
 	paceWaiting uint8 = iota + 1 // in Tree.waiting, its view not made
 	paceNow                      // made at the next commit, whatever it costs
+	paceCulled                   // far out of sight, its view not made until it comes near
+)
+
+// How far around its viewport a scroll view makes the views of its content,
+// and how far away it gives them up again, in viewports on each side.
+const (
+	cullOverscan = 1.0
+	cullReclaim  = 3.0
 )
 
 // viewPace is what a tree keeps for pacing.
@@ -71,12 +79,13 @@ func (t *Tree) SetViewPacing(on bool) {
 		return
 	}
 	t.views.off = !on
+	t.cullDirty = true
 	if !on {
 		for _, n := range t.waiting {
 			t.makeNow(n)
 		}
 		for _, n := range t.nodes {
-			if n != nil && !n.deleted && !n.created && n.hidden && !t.detached(n) {
+			if n != nil && !n.deleted && !n.created && (n.hidden || n.pace == paceCulled) && !t.detached(n) {
 				t.makeNow(n)
 			}
 		}
@@ -121,7 +130,8 @@ func (t *Tree) wouldHoldView(p, c *node, made int) bool {
 }
 
 // holdView reports whether c, about to be made in p, waits, putting it in
-// Tree.waiting when it should pace over frames.
+// Tree.waiting when it should pace over frames or marking it culled when it
+// is far from every scroll view's viewport.
 func (t *Tree) holdView(p, c *node) bool {
 	if t.deferHidden(c) {
 		if c.pace == paceWaiting {
@@ -129,7 +139,14 @@ func (t *Tree) holdView(p, c *node) bool {
 		}
 		return true
 	}
-	if t.views.off || c.pace == paceNow || !t.views.all && t.views.made < paceAfter || neverPaced(t, c) || !pacesIn(p) {
+	if t.views.off || c.pace == paceNow || neverPaced(t, c) || !pacesIn(p) {
+		return false
+	}
+	if t.cullScope(p) != nil && sightWithin(c, cullOverscan) > 0 {
+		c.pace = paceCulled
+		return true
+	}
+	if !t.views.all && t.views.made < paceAfter {
 		return false
 	}
 	if c.pace != paceWaiting {
@@ -142,7 +159,8 @@ func (t *Tree) holdView(p, c *node) bool {
 // neverPaced reports whether n is made with its parent wherever it is.
 func neverPaced(t *Tree, n *node) bool {
 	return t.sticky[n] || n.follow != nil || n.hoist != nil || n.isRoot || n.attach != nil || n.inputBar ||
-		n.h.layout != nil || n.input != nil && n.input.autoFocus || moves(n)
+		n.list != nil || n.h.layout != nil || n.input != nil && n.input.autoFocus ||
+		n.text != nil && n.text.lines != nil || moves(n)
 }
 
 // moves reports whether n shows away from its frame: animated or
@@ -169,7 +187,12 @@ func pacesIn(p *node) bool {
 // meets the viewport of every scroll view around it, or when that cannot
 // be told (it is empty, or a transform or a zoom is between it and the
 // viewport), so it is made now; the most when it is hidden.
-func sight(n *node) float32 {
+func sight(n *node) float32 { return sightWithin(n, 0) }
+
+// sightWithin is sight with each scroll view's viewport enlarged by over
+// of itself on every side: 0 when n meets that window of every scroll view
+// around it.
+func sightWithin(n *node, over float32) float32 {
 	if n.hidden {
 		return math.MaxFloat32
 	}
@@ -190,7 +213,12 @@ func sight(n *node) float32 {
 				return float32(far)
 			}
 			off = sc.Offset
-			far = max(far, gap(r, [4]Points{off.X, off.Y, off.X + p.frame.Size.Width, off.Y + p.frame.Size.Height}))
+			w, h := p.frame.Size.Width, p.frame.Size.Height
+			if w <= 0 || h <= 0 {
+				return float32(far)
+			}
+			ox, oy := Points(over)*w, Points(over)*h
+			far = max(far, gap(r, [4]Points{off.X - ox, off.Y - oy, off.X + w + ox, off.Y + h + oy}))
 		}
 		dx, dy := p.frame.Origin.X-off.X, p.frame.Origin.Y-off.Y
 		r = [4]Points{r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy}
@@ -205,6 +233,207 @@ func sight(n *node) float32 {
 // they meet.
 func gap(r, v [4]Points) Points {
 	return max(v[0]-r[2], r[0]-v[2], v[1]-r[3], r[1]-v[3], 0)
+}
+
+// cullScope returns the nearest scroll view that culls p's content, or nil
+// when p is outside scroll views, in a list, under a transform, a sticky
+// view or a zooming scroll view, where frames alone do not say what shows.
+func (t *Tree) cullScope(p *node) *node {
+	for q := p; q != nil; q = q.nativeParent() {
+		if q.list != nil || q.hoist != nil || q.follow != nil || q.attach != nil || q.inputBar || q.isRoot ||
+			q.panning || q.pinching || q.rotating || t.sticky[q] || moves(q) {
+			return nil
+		}
+		if q.scroll != nil {
+			if q.scroll.config.Zooms() {
+				return nil
+			}
+			return q
+		}
+	}
+	return nil
+}
+
+// keepView reports whether n's native view is kept however far it scrolls:
+// it shows away from its frame, lays out on its own, holds focus or an
+// input's selection state, or is hidden with DisplayNone.
+func (t *Tree) keepView(n *node) bool {
+	return neverPaced(t, n) || n.hidden || n.accessory != nil || n.pip != nil ||
+		n.input != nil || n.text != nil && n.text.attachments > 0 ||
+		n.web != nil || n.video != nil || n.native != nil || n.screen != nil ||
+		n.props.SelectionArea || n.props.Selectable == SelectableOn ||
+		n == t.focus || n.states&stateFocusWithin != 0
+}
+
+// reclaimable reports whether releasing n's subtree keeps everything that
+// shows away from its frame or holds state native views keep.
+func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
+	if n.deleted || pinned[n] {
+		return false
+	}
+	if n.kind != 0 && t.keepView(n) {
+		return false
+	}
+	for _, c := range n.children {
+		if !t.reclaimable(c, pinned) {
+			return false
+		}
+	}
+	return true
+}
+
+// syncCulled looks at every scroll view's content: it promotes views that
+// came near a viewport and releases those that went far past it.
+func (t *Tree) syncCulled() {
+	if t.views.off || !t.cullDirty {
+		return
+	}
+	t.cullDirty = false
+	var pinned map[*node]bool
+	pin := func(n *node) {
+		for ; n != nil; n = n.nativeParent() {
+			if pinned == nil {
+				pinned = map[*node]bool{}
+			}
+			pinned[n] = true
+		}
+	}
+	for _, it := range t.commands {
+		if it.ID != 0 {
+			pin(t.nodes[it.ID])
+		}
+		for _, c := range it.Sticky() {
+			pin(t.nodes[c.Cell])
+		}
+	}
+	if t.focus != nil {
+		pin(t.focus)
+	}
+	live := t.scrolls[:0]
+	for _, s := range t.scrolls {
+		if s.deleted {
+			continue
+		}
+		live = append(live, s)
+		if s.created && !s.hidden && !t.detached(s) && s.scroll != nil && !s.scroll.config.Zooms() {
+			t.cullWalk(s, s, pinned)
+		}
+	}
+	clear(t.scrolls[len(live):])
+	t.scrolls = live
+}
+
+// cullWalk visits p's native children, culling each against scope (the
+// nearest scroll view that culls) and recursing into what is made.
+func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool) {
+	for _, c := range p.nativeChildren() {
+		if c.deleted || c.kind == 0 {
+			continue
+		}
+		if scope != nil && c.hoist == nil && !c.isRoot {
+			if t.cullChild(c, pinned) {
+				continue
+			}
+		}
+		if !c.created {
+			continue
+		}
+		switch {
+		case c.scroll != nil:
+			if t.cullScope(c) == c {
+				t.cullWalk(c, c, pinned)
+			} else {
+				t.cullWalk(c, nil, pinned)
+			}
+		case c.list != nil:
+			t.cullWalk(c, nil, pinned)
+		default:
+			t.cullWalk(c, scope, pinned)
+		}
+	}
+}
+
+// cullChild evaluates c under scroll view scope: when made and far past
+// the reclaim margin it releases its views; when unmade and culled, it
+// makes it or queues it when it came within the overscan window.
+func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
+	if c.created {
+		if !t.reclaimable(c, pinned) || sightWithin(c, cullReclaim) <= 0 {
+			return false
+		}
+		t.releaseViews(c)
+		return true
+	}
+	if c.pace != paceCulled || c.hidden {
+		return false
+	}
+	if neverPaced(t, c) {
+		t.makeNow(c)
+		return false
+	}
+	if sightWithin(c, cullOverscan) > 0 {
+		return false
+	}
+	if sight(c) == 0 {
+		t.makeNow(c)
+		return false
+	}
+	c.pace = paceWaiting
+	t.waiting = append(t.waiting, c)
+	t.mark(c)
+	return false
+}
+
+// releaseViews deletes the native views of root's subtree, keeping every
+// Go node, its frame, its bindings and its state, ready to be made again
+// when it comes near the viewport.
+func (t *Tree) releaseViews(root *node) {
+	var walk func(*node)
+	walk = func(n *node) {
+		if n.deleted {
+			return
+		}
+		if n.kind != 0 && n.created {
+			t.released = append(t.released, n.id)
+			t.resetReleased(n)
+		}
+		for _, c := range n.children {
+			walk(c)
+		}
+	}
+	walk(root)
+	root.pace = paceCulled
+	if p := root.nativeParent(); p != nil {
+		if i := slices.Index(p.sent.children, root); i >= 0 {
+			t.items = append(t.items, driver.MountItem{Kind: driver.ItemRemove, ID: root.id})
+			p.sent.children = slices.Delete(p.sent.children, i, i+1)
+		}
+	}
+}
+
+// resetReleased clears what n's native view had, as Remount does for every
+// view, keeping the state the app and the core hold.
+func (t *Tree) resetReleased(n *node) {
+	n.created, n.pace = false, 0
+	n.sent = sent{viewStyle: &defaultViewStyle, props: &zeroViewProps}
+	n.flags &^= flagSentVSOwned
+	n.childrenDirty, n.dirty, n.dirtyKids = true, true, true
+	if n.text != nil {
+		n.text.dropTextLayout()
+		n.text.resent = true
+	}
+	if sc := n.scroll; sc != nil {
+		sc.sticky = nil
+		sc.Reset()
+		sc.deferredScroll = true
+		sc.deferredScrollAnim = false
+		sc.deferredOffset = sc.Offset
+		if sc.zoom > 0 && sc.zoom != 1 {
+			sc.deferredZoom = &driver.ZoomRequest{Scale: sc.zoom}
+			sc.deferredZoomAnim = false
+		}
+	}
+	t.forgetNativeParts(n)
 }
 
 // makeNow has the next commit make n and the views around it not made yet,
@@ -360,6 +589,10 @@ func (t *Tree) syncPaced() {
 			// makes it.
 			if p := n.nativeParent(); p == nil || !p.created || p.deleted {
 				n.pace = 0
+				continue
+			}
+			if t.cullScope(n.nativeParent()) != nil && !neverPaced(t, n) && sightWithin(n, cullOverscan) > 0 {
+				n.pace = paceCulled
 				continue
 			}
 			far := float32(0)

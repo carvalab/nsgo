@@ -1,0 +1,282 @@
+package core
+
+import (
+	"strconv"
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/internal/driver"
+)
+
+// culledRows is a 300-point scroll view of n rows 30 points high, each a
+// view holding a text and a child view.
+func culledRows(t *testing.T, n int) *host {
+	return newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		rows := make([]Node, n)
+		for i := range rows {
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink},
+				Children: []Node{
+					Text{TestID: "text " + strconv.Itoa(i), Content: "row " + strconv.Itoa(i)},
+					View{TestID: "cell " + strconv.Itoa(i), Style: Style{Height: Pt(10)}},
+				}}
+		}
+		return Scroll{TestID: "scroll", Style: Style{Width: Pt(200), Height: Pt(300)}, Children: rows}
+	})
+}
+
+func scrollTo(t *testing.T, h *host, id NodeID, y Points) *driver.MountBatch {
+	t.Helper()
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: id, Point: Point{Y: y}})
+	b := h.commit()
+	for h.tree.Pacing() {
+		h.frame()
+		h.commit()
+	}
+	return b
+}
+
+func rowCreated(h *host) int {
+	n := 0
+	for i := range 1000 {
+		if h.find("row " + strconv.Itoa(i)).created {
+			n++
+		}
+	}
+	return n
+}
+
+func TestScrollCullsRowsOutOfSightAndMakesThemOnScroll(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	if !h.find("row 0").created || !h.find("row 15").created {
+		t.Fatal("rows near the viewport are not made")
+	}
+	for i := 25; i < 1000; i++ {
+		if h.find("row " + strconv.Itoa(i)).created {
+			t.Fatalf("row %d, far out of sight, was made", i)
+		}
+	}
+	if got := rowCreated(h); got > 30 {
+		t.Fatalf("%d rows made at the start, want only those near the viewport", got)
+	}
+
+	scroll := h.find("scroll")
+	b := scrollTo(t, h, scroll.id, 9000)
+	deleted := false
+	for _, it := range b.Items {
+		if it.Kind == driver.ItemDelete && it.ID == h.find("row 0").id {
+			deleted = true
+		}
+	}
+	if !deleted {
+		t.Fatal("scrolling far away did not delete the native views of row 0")
+	}
+	if h.find("row 0").created {
+		t.Fatal("row 0 still has a native view far out of sight")
+	}
+	node := h.find("row 0")
+	if node.deleted || node.frame.Size.Height != 30 {
+		t.Fatalf("the Go node of row 0 left or lost its frame: deleted=%v frame=%v", node.deleted, node.frame)
+	}
+	if !h.find("row 300").created || !h.find("row 315").created {
+		t.Fatal("rows scrolled into sight were not made")
+	}
+
+	// Back at the start, row 0 is made again, its text updated while it
+	// was away.
+	if !h.find("row 0").created {
+		scrollTo(t, h, scroll.id, 0)
+	}
+	if !h.find("row 0").created || h.find("row 300").created {
+		t.Fatal("scrolling back did not make row 0 and release row 300")
+	}
+}
+
+func TestScrollCullingKeepsGoStateAndRecreatesChangedContent(t *testing.T) {
+	var label *Signal[string]
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		label = NewSignal(cx, "first")
+		rows := make([]Node, 200)
+		for i := range rows {
+			text := Text{TestID: "text " + strconv.Itoa(i), Content: "row " + strconv.Itoa(i)}
+			if i == 0 {
+				text = Text{TestID: "text 0", ContentFunc: label.Get}
+			}
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink},
+				Children: []Node{text}}
+		}
+		return Scroll{TestID: "scroll", Style: Style{Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	scrollTo(t, h, scroll.id, 3000)
+	if h.find("row 0").created {
+		t.Fatal("row 0 stays made far away")
+	}
+	label.Set("changed")
+	h.commit()
+	if h.find("text 0").text.content != "changed" {
+		t.Fatal("Go-side content did not update while culled")
+	}
+	scrollTo(t, h, scroll.id, 0)
+	if !h.find("row 0").created {
+		t.Fatal("row 0 was not made again")
+	}
+	if got := h.find("text 0").text.content; got != "changed" {
+		t.Fatalf("recreated text says %q, want changed", got)
+	}
+}
+
+func TestScrollCullingKeepsViewsThatShowAwayFromTheirFrame(t *testing.T) {
+	var inputRef *Ref
+	var layoutCalls int
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		rows := make([]Node, 80)
+		for i := range rows {
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		// Far along the content, made whatever the viewport.
+		rows[60] = View{TestID: "onlayout", Style: Style{Height: Pt(30), FlexShrink: NoShrink},
+			OnLayout: func(Bounds) { layoutCalls++ }}
+		x := NewAnimatedValue(cx, 1)
+		rows[61] = View{TestID: "animated", Style: Style{Height: Pt(30), FlexShrink: NoShrink,
+			Animated: &AnimatedStyle{TranslateX: x}}}
+		sticky := Style{Height: Pt(30), FlexShrink: NoShrink, Position: Sticky, Bottom: Pt(0)}
+		rows[62] = View{TestID: "sticky", Style: sticky}
+		inputRef = &Ref{}
+		rows[63] = Input{TestID: "input", Ref: inputRef, Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		return Scroll{TestID: "scroll", Style: Style{Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	for _, id := range []string{"onlayout", "animated", "sticky"} {
+		if !h.find(id).created {
+			t.Fatalf("%s, which shows away from its frame, was culled", id)
+		}
+	}
+	if layoutCalls == 0 {
+		t.Fatal("OnLayout did not run for a view far out of sight")
+	}
+	inputRef.Focus()
+	b := h.commit()
+	if !h.find("input").created {
+		t.Fatal("a focused view waits out of sight")
+	}
+	if command(b, driver.ItemFocus) == nil {
+		t.Fatal("focus command was not sent")
+	}
+	h.paced()
+	if !h.find("input").created {
+		t.Fatal("a focused view was released while far from the viewport")
+	}
+}
+
+func TestScrollCullingStopsPacingWhenOnlyFarRowsWait(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	for range 1000 {
+		if !h.tree.Pacing() {
+			break
+		}
+		h.frame()
+		h.commit()
+	}
+	if h.tree.Pacing() {
+		t.Fatal("pacing kept running for rows far out of sight")
+	}
+	if len(h.tree.waiting) != 0 {
+		t.Fatalf("%d views wait for frames that never matter", len(h.tree.waiting))
+	}
+}
+
+func TestScrollCullingDoesNotTouchRowsWithoutScroll(t *testing.T) {
+	kids := make([]Node, 100)
+	for i := range kids {
+		kids[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(10), FlexShrink: NoShrink}}
+	}
+	h := newHost(t, Size{Width: 200, Height: 200}, func(cx *Scope) Node {
+		return View{TestID: "column", Style: Style{FlexGrow: 1}, Children: kids}
+	})
+	h.commit()
+	h.paced()
+	for i := range kids {
+		if !h.find("row " + strconv.Itoa(i)).created {
+			t.Fatalf("view %d outside a scroll view was culled", i)
+		}
+	}
+}
+
+func TestScrollCullingReleasesOnlyWhenFarBeyondOverscan(t *testing.T) {
+	h := culledRows(t, 200)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	// Rows just beyond the viewport stay made within the reclaim margin.
+	scrollTo(t, h, scroll.id, 300)
+	if !h.find("row 0").created {
+		t.Fatal("row 0, a little out of sight, was released")
+	}
+	if !h.find("row 19").created {
+		t.Fatal("row 19, a little out of sight, was released")
+	}
+}
+
+func TestScrollCullingKeepsWebViewsMadeAfterScrollingPastThem(t *testing.T) {
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		rows := make([]Node, 100)
+		for i := range rows {
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		rows[1] = View{TestID: "row 1", Style: Style{Height: Pt(30), FlexShrink: NoShrink}, Children: []Node{
+			WebView{TestID: "web", Source: WebSrc("https://example.com/")},
+		}}
+		return Scroll{TestID: "scroll", Style: Style{Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	if !h.find("web").created {
+		t.Fatal("the web view near the viewport was not made")
+	}
+	scroll := h.find("scroll")
+	b := scrollTo(t, h, scroll.id, 3000)
+	if !h.find("row 1").created || !h.find("web").created {
+		t.Fatal("the web view's row was released after scrolling far past it")
+	}
+	web := h.find("web").id
+	for _, it := range b.Items {
+		if it.Kind == driver.ItemDelete && it.ID == web {
+			t.Fatal("scrolling far past the web view deleted its native view")
+		}
+	}
+}
+
+func TestScrollJumpToEndPromotesRowsWithoutAnotherChange(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	// The tree settled: the engine only runs a commit when something asks
+	// for one.
+	h.tree.changed = false
+	if b := h.tree.Commit(); b != nil {
+		t.Fatal("the tree still commits after it settled")
+	}
+	scroll := h.find("scroll")
+	maxOffset := driver.Points(1000*30 - 300)
+	// The platform reports where the user scrolled: a jump to the end that
+	// changes nothing else in the tree.
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: scroll.id, Point: Point{Y: maxOffset}})
+	h.commit()
+	for h.tree.Pacing() {
+		h.frame()
+		h.commit()
+	}
+	for i := 980; i < 1000; i++ {
+		if !h.find("row " + strconv.Itoa(i)).created {
+			t.Fatalf("row %d at the end of the jump was not made", i)
+		}
+	}
+	if h.find("row 0").created {
+		t.Fatal("row 0 far out of sight was not released")
+	}
+}

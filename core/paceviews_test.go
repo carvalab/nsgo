@@ -36,7 +36,7 @@ func bigRows(t *testing.T, ref *Ref) *host {
 
 func created(b *driver.MountBatch) int { return kinds(b)[driver.ItemCreate] }
 
-func TestViewsOutOfSightAreMadeOverLaterFrames(t *testing.T) {
+func TestViewsNearTheViewportAreMadeOverLaterFramesAndFarOnesCulled(t *testing.T) {
 	h := bigRows(t, nil)
 	first := created(h.commit())
 	// The views beside it are made whatever the count; in the scroll view,
@@ -54,8 +54,8 @@ func TestViewsOutOfSightAreMadeOverLaterFrames(t *testing.T) {
 			}
 		}
 	}
-	if h.find("cell 19 29").created || !h.tree.Pacing() {
-		t.Fatal("views out of sight were all made at once")
+	if h.find("cell 11 29").created || !h.tree.Pacing() {
+		t.Fatal("views in the overscan were all made at once")
 	}
 	if first >= 20*31+40 {
 		t.Fatalf("the first commit made %d views", first)
@@ -69,12 +69,16 @@ func TestViewsOutOfSightAreMadeOverLaterFrames(t *testing.T) {
 		}
 		total += n
 	}
-	// The root, the row beside the scroll view, it and its content too.
-	if want := 20*31 + 40 + 4; total != want {
+	// The root, the views beside the scroll view, and the rows within a
+	// viewport of the visible ones; the rest stay culled.
+	if want := 12*31 + 40 + 4; total != want {
 		t.Fatalf("made %d views, want %d", total, want)
 	}
-	if !h.find("cell 19 29").created {
-		t.Fatal("the last view waits")
+	if !h.find("cell 11 29").created {
+		t.Fatal("the last view within the overscan waits")
+	}
+	if h.find("cell 12 0").created || h.find("cell 19 29").created {
+		t.Fatal("a view far out of sight was made")
 	}
 }
 
@@ -126,7 +130,7 @@ func TestAScrollMakesWhatComesIntoSightAtOnce(t *testing.T) {
 		}
 	}
 	// The rows into sight with their views, and the budget of the others.
-	if n := created(b); n > 6*31+paceViews {
+	if n := created(b); n > 7*31+paceViews {
 		t.Fatalf("the scroll made %d views", n)
 	}
 	// Nearest first: the rows just above the viewport before those further.
@@ -134,7 +138,10 @@ func TestAScrollMakesWhatComesIntoSightAtOnce(t *testing.T) {
 		t.Fatal("a row far from the viewport was made before a near one")
 	}
 	h.paced()
-	if !h.find("cell 7 29").created {
-		t.Fatal("a row out of sight waits for good")
+	if !h.find("cell 8 29").created {
+		t.Fatal("a row in the overscan wait forever")
+	}
+	if h.find("cell 7 0").created {
+		t.Fatal("a row far above the viewport was made")
 	}
 }

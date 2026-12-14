@@ -484,6 +484,7 @@ func (t *Tree) commitRound() {
 	t.batchLayoutTexts(t.view)
 	t.emit(t.view)
 	t.syncPaced()
+	t.syncCulled()
 	for _, n := range t.transits {
 		n.transit = false
 	}
@@ -508,6 +509,7 @@ func (t *Tree) commitRound() {
 	clear(t.commands)
 	t.commands = t.commands[:0]
 	t.emitMatches()
+	t.emitReleased()
 	t.emitDeletes()
 	if len(t.deleted) > 0 {
 		t.framesMoved = true
@@ -1777,6 +1779,16 @@ func (t *Tree) emitMatches() {
 	t.matchGone = t.matchGone[:0]
 	clear(t.matchNew)
 	t.matchNew = t.matchNew[:0]
+}
+
+// emitReleased deletes the native views of content culled far from a
+// scroll viewport; their nodes stay in the tree.
+func (t *Tree) emitReleased() {
+	for _, id := range t.released {
+		t.items = append(t.items, driver.MountItem{Kind: driver.ItemDelete, ID: id})
+	}
+	clear(t.released)
+	t.released = t.released[:0]
 }
 
 // emitDeletes deletes the views discarded since the last round. They go

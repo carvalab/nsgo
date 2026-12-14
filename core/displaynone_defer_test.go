@@ -267,8 +267,11 @@ func TestDisplayNoneRevealRespectsScrollViewPacing(t *testing.T) {
 			t.Fatalf("paced frame after reveal created %d views, want <= %d", n, paceViews)
 		}
 	}
-	if !h.find("cell 19 29").created {
-		t.Fatal("paced off-viewport cell was not created after pacing completed")
+	if !h.find("cell 11 29").created {
+		t.Fatal("paced overscan cell was not created after pacing completed")
+	}
+	if h.find("cell 19 29").created {
+		t.Fatal("a cell far out of sight was created")
 	}
 	if h.find("nested-hidden").created || h.find("nested-hidden-text").created {
 		t.Fatal("nested DisplayNone view was created during scroll pacing")
@@ -322,7 +325,7 @@ func TestHidingPacingScrollStopsPacingAndResumesWhenShown(t *testing.T) {
 		t.Fatalf("hiding created %d views, want 0", created(bHide))
 	}
 
-	// Showing it again resumes pacing and creates all remaining views cleanly.
+	// Showing it again resumes pacing and makes the views near the viewport.
 	open.Set(true)
 	commandViews(t, made, h.commit())
 	if !h.tree.Pacing() {
@@ -332,8 +335,11 @@ func TestHidingPacingScrollStopsPacingAndResumesWhenShown(t *testing.T) {
 		h.frame()
 		commandViews(t, made, h.commit())
 	}
-	if !h.find("cell 19 29").created {
-		t.Fatal("off-viewport cell was not created after resuming pacing")
+	if !h.find("cell 11 29").created {
+		t.Fatal("overscan cell was not created after resuming pacing")
+	}
+	if h.find("cell 19 29").created {
+		t.Fatal("far cell was created after resuming pacing")
 	}
 }
 
