@@ -217,6 +217,7 @@ var coreFileSubsystem = map[string]coreSubsystem{
 	"keys.go":                   subReconciler,
 	"labels.go":                 subReconciler,
 	"list.go":                   subReconciler,
+	"listindexed.go":            subReconciler,
 	"liststate.go":              subReconciler,
 	"motion.go":                 subReconciler,
 	"nav.go":                    subReconciler,

@@ -378,6 +378,10 @@ type listCell struct {
 	node    *node // the cell view
 	index   int
 	rowType any
+	// key is the key of the row the cell shows, for a list past
+	// indexedFullLimit: the live cells' keys are its old keys (syncKeys).
+	key    any
+	hasKey bool
 }
 
 // listCommand is a scroll a Ref asked a list for, resolved with the
@@ -497,14 +501,7 @@ func (t *Tree) mountList(cx *Scope, parent *node, l List) {
 	ln.guard.effect = func() {
 		n := max(l.Count(), 0)
 		if l.Key != nil {
-			keys := make([]any, n)
-			for i := range keys {
-				keys[i] = l.Key(i)
-			}
-			if at, removed, inserted, ok := listSplice(ln.keys, keys); ok && len(ln.keys) == st.count {
-				t.spliceList(ln, at, removed, inserted, listKept(ln.keys, keys, at, removed, inserted))
-			}
-			ln.keys = keys
+			ln.syncKeys(t, st.count, n, l.Key)
 		}
 		if n != st.count {
 			st.setCount(n)
@@ -539,6 +536,9 @@ func (t *Tree) spliceList(ln *listNode, at, removed, inserted int, kept map[int]
 			c.pos.index.Set(to)
 		}
 		ln.byIndex[to] = c
+		if ln.spec.Key != nil {
+			c.key, c.hasKey = Untracked(ln.owner, func() any { return ln.spec.Key(to) }), true
+		}
 	}
 	ln.loadAt = -1
 }
@@ -924,6 +924,9 @@ func (t *Tree) updateList(v *node) bool {
 			ln.newCellNodes += t.nodesCreated - before
 		}
 		c.index = i
+		if ln.spec.Key != nil {
+			c.key, c.hasKey = Untracked(ln.owner, func() any { return ln.spec.Key(i) }), true
+		}
 		ln.byIndex[i] = c
 	}
 	// What shows binds now: the viewport, just ahead of it and the sticky
@@ -1181,6 +1184,8 @@ func (ln *listNode) viewableItems(now, before [2]int) ViewableItems {
 		tok := ViewToken{Index: i, IsViewable: viewable}
 		if i < len(ln.keys) {
 			tok.Key = ln.keys[i]
+		} else if ln.spec.Key != nil && i < ln.st.count {
+			tok.Key = ln.spec.Key(i)
 		}
 		return tok
 	}
