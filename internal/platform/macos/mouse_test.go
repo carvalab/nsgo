@@ -33,6 +33,7 @@ func TestClicksRestartOnAnotherView(t *testing.T) {
 			window.Send(sel("close"))
 			window.Send(selRelease)
 		}()
+		// The pages are Go views: the Go pick does not enter plain NSViews, as NSH's root_hit.
 		var sides []objc.ID
 		for i, x := range []float64{0, 100} {
 			side := objc.ID(classView).Send(selNew)

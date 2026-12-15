@@ -224,10 +224,12 @@ type view struct {
 	// oversizedText caches whether needFrame exceeds the unclipped pixel budget.
 	oversizedText bool
 	// transformed is set once the layer has drawn a transform or keyframes, and stays set as a transition back to none still plays: until then hit tests take the layer as untransformed without asking Core Animation.
-	transformed                          bool
-	presented                            bool // whether a modal was inserted yet
-	framed                               bool
-	styled                               bool
+	transformed bool
+	presented   bool // whether a modal was inserted yet
+	framed      bool
+	styled      bool
+	// nsHidden mirrors the native view's isHidden, set where setHidden: is sent, so pickView reads no AppKit state per view (NSH's sight_hidden).
+	nsHidden                             bool
 	disabled                             bool
 	propsSet, textSet                    bool
 	axElement, axGrouped                 bool
@@ -3285,11 +3287,7 @@ func (s *surface) apply(b *driver.MountBatch) {
 			v.updateTransformTransition(*prev)
 			v.restyleWith(true)
 			if it.ViewStyle.Hidden != prev.Hidden {
-				var hidden uintptr
-				if it.ViewStyle.Hidden {
-					hidden = 1
-				}
-				apple.Msg(v.native, selSetHidden, hidden)
+				v.setNativeHidden(it.ViewStyle.Hidden)
 			}
 			if v.image != nil {
 				v.image.SetStyle(it.ViewStyle)
@@ -3599,6 +3597,12 @@ func (v *view) viewStyle() *driver.ViewStyle {
 	return v.style
 }
 
+// setNativeHidden hides or shows v's native view and keeps nsHidden for pickView.
+func (v *view) setNativeHidden(hidden bool) {
+	v.nsHidden = hidden
+	apple.Msg(v.native, selSetHidden, boolArg(hidden))
+}
+
 func (v *view) drawnStyle() *driver.ViewStyle {
 	if v.drawn == nil {
 		return &driver.ZeroViewStyle
@@ -3890,7 +3894,7 @@ func nsColor(c driver.Color) objc.ID {
 }
 
 var (
-	selFrame, selIsHidden      = sel("frame"), sel("isHidden")
+	selFrame                   = sel("frame")
 	selCount, selObjectAtIndex = sel("count"), sel("objectAtIndex:")
 )
 

@@ -187,7 +187,7 @@ func TestWebViewUnderOverlayPickAndTracking(t *testing.T) {
 		}
 
 		// 4. Overlay closes under a resting pointer at (75, 100) (pickHere): pick sets webOver and sends both mouseEntered: and mouseMoved: at coveredPt so the page restores :hover and its cursor without a move.
-		overlayV.native.Send(selSetHidden, true)
+		overlayV.setNativeHidden(true)
 		p := coveredPt
 		s.testPointer = &p
 		s.pickHere()
@@ -200,7 +200,7 @@ func TestWebViewUnderOverlayPickAndTracking(t *testing.T) {
 		}
 
 		// 5. Overlay opens again under the resting pointer: pick exits webV, and a cursorUpdate: sent to WKWebView routes through its superview back to surface.pickHere without re-hovering webV.
-		overlayV.native.Send(selSetHidden, false)
+		overlayV.setNativeHidden(false)
 		s.pickHere()
 		if s.webOver != nil {
 			t.Fatalf("after overlay shown again: webOver = %v, want nil", s.webOver)
@@ -220,7 +220,7 @@ func TestWebViewUnderOverlayPickAndTracking(t *testing.T) {
 		}
 
 		// 6. Deleting a hovered web view clears webOver cleanly.
-		overlayV.native.Send(selSetHidden, true)
+		overlayV.setNativeHidden(true)
 		s.pickHere()
 		takeTestTrackingEvents()
 		if s.webOver != webV {
