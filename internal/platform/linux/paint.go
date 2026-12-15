@@ -53,6 +53,19 @@ func (w *window) snapshotView(v *view, snap uintptr) {
 	}
 	size := v.shownFrame().Size
 	width, height := float32(size.Width), float32(size.Height)
+	if v.drawKeyframe() {
+		// Its keyframe is drawn here rather than in its allocation
+		// (drawKeyframe): its parent keeps its own render node and GTK skips
+		// the window's layout, which would request a motion event for the
+		// whole window at every refresh.
+		bindEffects() // gtkSnapshotTransform and gskTransformUnref, bound with the effect callbacks
+		gtkSnapshotSave(snap)
+		defer gtkSnapshotRestore(snap)
+		if t := gskMatrixTransform(0, k.Matrix(size)); t != 0 {
+			gtkSnapshotTransform(snap, t)
+			gskTransformUnref(t)
+		}
+	}
 	pops := 0
 	if opacity < 1 {
 		gtkSnapshotPushOpacity(snap, float64(opacity))

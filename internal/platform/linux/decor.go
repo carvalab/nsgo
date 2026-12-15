@@ -371,6 +371,55 @@ func (v *view) keyframe() (driver.Keyframe, bool) {
 	return k, true
 }
 
+// drawKeyframe reports whether v's running keyframe animation is applied
+// inside v's own snapshot instead of its parent's allocation, as NSH's
+// draw-time extra transform is (uses_draw_extra, nsh-platform-linux
+// view.rs): only a leaf plain view with no events, hosted widget, native,
+// shadow, effect or clip, whose animation is its only transform, queues
+// just its own draw. Its parent is then not laid out each frame: a GTK
+// layout of the window makes GTK request a motion event for the window
+// (gtk_window_native_layout, gtk/gtkwindow.c), which the platform answers
+// with an engine pass for a pointer that did not move.
+func (v *view) drawKeyframe() bool {
+	if v.widget == 0 || v.kind != driver.KindView || !v.style.Animation.Active() {
+		return false
+	}
+	if len(v.children) > 0 || v.events != 0 || v.transition != nil {
+		return false
+	}
+	if v.entry != 0 || v.hint != 0 || v.textView != 0 || v.buffer != 0 || v.vadj != 0 {
+		return false
+	}
+	if v.web != nil || v.video != nil || v.native != nil || v.shader != nil || v.gpu != nil || v.fx != nil {
+		return false
+	}
+	if v.animated != nil && v.animated.Set&driver.AnimatedTransformMask != 0 {
+		return false
+	}
+	if l := v.layout; l != nil && l.fade != nil && l.fade.Property == driver.LayoutScale {
+		return false
+	}
+	if p := v.parent; p != nil {
+		if p.style.ChildPerspective > 0 || p.transition != nil && p.transition.shown.ChildPerspective > 0 {
+			return false
+		}
+		if p.kind == driver.KindScroll && p.zoomScale() != 1 {
+			return false
+		}
+	}
+	s := &v.style
+	if s.Transform != (driver.Transform{}) || s.BackfaceHidden || s.Clip || s.ContinuousCorners || s.Effects != nil {
+		return false
+	}
+	if s.ShadowColor&0xff != 0 && (s.ShadowRadius > 0 || s.ShadowOffset != driver.Point{}) {
+		return false
+	}
+	if s.BlendMode != driver.BlendNormal || s.Opacity < 1 {
+		return false
+	}
+	return true
+}
+
 // placement returns the transform v's widget is allocated with in its
 // parent: its frame's place less the parent's scroll offset ox, oy, the
 // parent's perspective, its keyframes, then its transform with a layout

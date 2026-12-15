@@ -259,7 +259,11 @@ func (w *window) step(v *view, now time.Time) bool {
 		}
 	}
 	if a := v.style.Animation; a.Active() && !w.motionReduced() {
-		w.moved(v)
+		if v.drawKeyframe() {
+			w.changed(v)
+		} else {
+			w.moved(v)
+		}
 		if _, running := a.At(now.Sub(v.keyframeStart)); running {
 			keep = true
 		}

@@ -1007,7 +1007,9 @@ func (w *window) placeWith(v *view, ox, oy float32, applyParentZoom bool) {
 	}
 	f := v.shownFrame()
 	var t uintptr
-	hasXform := v.hasOwnTransform()
+	// A keyframe drawn in v's own snapshot (drawKeyframe) is not part of
+	// its allocation: its parent places it by its frame alone.
+	hasXform := v.hasOwnTransform() && !v.drawKeyframe()
 	if applyParentZoom && !hasXform {
 		if p := v.parent; p != nil && p.kind == driver.KindScroll && p.zoomScale() != 1 {
 			hasXform = true

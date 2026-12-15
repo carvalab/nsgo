@@ -1,0 +1,79 @@
+package linux
+
+import (
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/internal/driver"
+)
+
+// TestDrawKeyframe checks which views draw their running keyframe animation
+// in their own snapshot instead of their parent's allocation, as NSH's
+// draw-time extra transform does: a leaf plain view with no events, hosted
+// widget, shadow, effect or clip, whose animation is its only transform.
+// Such a view queues no parent allocation, so GTK does not lay the window
+// out each frame and request a motion event for it.
+func TestDrawKeyframe(t *testing.T) {
+	spin := driver.KeyframeAnimation{Keyframes: driver.KeyframesSpin}
+	leaf := func() *view {
+		return &view{
+			widget: 1,
+			kind:   driver.KindView,
+			style: func() driver.ViewStyle {
+				s := driver.DefaultViewStyle
+				s.Animation, s.Background, s.CornerRadius = spin, driver.RGB(0x3366ff), 6
+				return s
+			}(),
+		}
+	}
+	if !leaf().drawKeyframe() {
+		t.Fatal("a plain leaf view with a spin keyframe should draw it in its snapshot")
+	}
+	cases := []struct {
+		name string
+		make func() *view
+	}{
+		{"no animation", func() *view { v := leaf(); v.style.Animation = driver.KeyframeAnimation{}; return v }},
+		{"text view", func() *view { v := leaf(); v.kind = driver.KindText; return v }},
+		{"child", func() *view { v := leaf(); v.children = []*view{{}}; return v }},
+		{"events", func() *view { v := leaf(); v.events = 1 << driver.EventPress; return v }},
+		{"hosted editor", func() *view { v := leaf(); v.entry = 1; return v }},
+		{"hosted native", func() *view { v := leaf(); v.native = &component{}; return v }},
+		{"static transform", func() *view {
+			v := leaf()
+			v.style.Transform = driver.Transform{Scale: 2}
+			return v
+		}},
+		{"animated transform", func() *view {
+			v := leaf()
+			v.animated = &driver.AnimatedValues{Set: 1 << driver.PropScale}
+			return v
+		}},
+		{"transition", func() *view { v := leaf(); v.transition = &transition{}; return v }},
+		{"shadow", func() *view {
+			v := leaf()
+			v.style.ShadowColor = driver.RGB(0)
+			v.style.ShadowRadius = 8
+			return v
+		}},
+		{"effects", func() *view { v := leaf(); v.style.Effects = &driver.Effects{}; return v }},
+		{"clip", func() *view { v := leaf(); v.style.Clip = true; return v }},
+		{"continuous corners", func() *view { v := leaf(); v.style.ContinuousCorners = true; return v }},
+		{"backface hidden", func() *view { v := leaf(); v.style.BackfaceHidden = true; return v }},
+		{"opacity", func() *view { v := leaf(); v.style.Opacity = 0.5; return v }},
+		{"zoomed scroll parent", func() *view {
+			v := leaf()
+			v.parent = &view{kind: driver.KindScroll, zoom: 2, scroll: driver.ScrollConfig{MinZoomScale: 1, MaxZoomScale: 2}}
+			return v
+		}},
+		{"perspective parent", func() *view {
+			v := leaf()
+			v.parent = &view{style: driver.ViewStyle{ChildPerspective: 500}}
+			return v
+		}},
+	}
+	for _, c := range cases {
+		if c.make().drawKeyframe() {
+			t.Errorf("%s: drawKeyframe = true, want false", c.name)
+		}
+	}
+}
