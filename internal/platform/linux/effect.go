@@ -165,6 +165,7 @@ func (w *window) attachEffect(v *view) {
 	if oldHost != nil {
 		if oldHost.fxArea == fx.gl.area {
 			oldHost.fxArea = 0
+			w.keyframeChanged(oldHost)
 		}
 		if gtkWidgetGetParent(fx.gl.area) != 0 {
 			gtkWidgetUnparent(fx.gl.area)
@@ -173,6 +174,7 @@ func (w *window) attachEffect(v *view) {
 	}
 	fx.host = host
 	host.fxArea = fx.gl.area
+	w.keyframeChanged(host)
 	w.syncScrollContent(host)
 	gtkWidgetSetParent(fx.gl.area, host.widget)
 	w.queueAllocate(host.widget)
@@ -449,7 +451,6 @@ func (w *window) endEffect(v *view) {
 		return
 	}
 	v.fx = nil
-	w.keyframeChanged(v)
 	delete(w.effects, v)
 	if fx.gl != nil {
 		for _, id := range fx.signal {
@@ -468,6 +469,9 @@ func (w *window) endEffect(v *view) {
 		}
 		gObjectUnref(fx.gl.area)
 		w.syncScrollContent(host)
+		// After the host's fxArea is gone: drawKeyframe reads it.
+		w.keyframeChanged(host)
 	}
 	w.syncScrollContent(v)
+	w.keyframeChanged(v)
 }

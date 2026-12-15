@@ -393,8 +393,9 @@ func (v *view) drawKeyframe() bool {
 	if !v.style.Animation.Active() || (v.win != nil && v.win.motionReduced()) {
 		return false
 	}
-	if v.transition != nil {
-		// A running transition's style is in the allocation's matrix.
+	if v.hasOwnExtraTransform() {
+		// A style transform, transition, animated transform, layout scale or
+		// parent perspective stays in the allocation's matrix, as NSH keeps it.
 		return false
 	}
 	if v.entry != 0 || v.hint != 0 || v.textView != 0 || v.buffer != 0 || v.vadj != 0 ||
@@ -404,29 +405,11 @@ func (v *view) drawKeyframe() bool {
 		// rendered from the allocation, not drawn in the snapshot.
 		return false
 	}
-	if v.animated != nil && v.animated.Set&driver.AnimatedTransformMask != 0 {
-		// An animated transform stays in the allocation, as NSH keeps it.
+	if p := v.parent; p != nil && p.kind == driver.KindScroll && p.zoomScale() != 1 {
+		// The scroll view's zoom is in the allocation's matrix.
 		return false
-	}
-	if l := v.layout; l != nil && l.fade != nil && l.fade.Property == driver.LayoutScale {
-		// A layout animation's scale is in the allocation's matrix.
-		return false
-	}
-	if p := v.parent; p != nil {
-		if p.style.ChildPerspective > 0 || p.transition != nil && p.transition.shown.ChildPerspective > 0 {
-			// The parent's perspective is in the allocation's matrix.
-			return false
-		}
-		if p.kind == driver.KindScroll && p.zoomScale() != 1 {
-			// The scroll view's zoom is in the allocation's matrix.
-			return false
-		}
 	}
 	s := &v.style
-	if s.Transform != (driver.Transform{}) {
-		// A style transform stays in the allocation, as NSH keeps it.
-		return false
-	}
 	if s.ContinuousCorners {
 		// A continuous-corner path is not built for a draw-time transform,
 		// as NSH refuses it.

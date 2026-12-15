@@ -665,6 +665,12 @@ func (w *window) markAllocNeeded(v *view) {
 // moved tells GTK that v's frame, transform or visibility AND its own drawing changed: its parent places it again and v re-snapshots. A tray icon's tree draws its icon again instead (queueTrayDraw), as do reposition and changed.
 func (w *window) moved(v *view) {
 	v.keyframeDrawn = v.drawKeyframe()
+	w.movedPlaced(v)
+}
+
+// movedPlaced tells GTK that v's widget's parent places it again and v
+// re-snapshots, with v's drawn-keyframe flag already recorded.
+func (w *window) movedPlaced(v *view) {
 	if v.widget == 0 {
 		return
 	}
@@ -692,11 +698,7 @@ func (w *window) reposition(v *view) {
 
 // changed tells GTK that something v draws changed.
 func (w *window) changed(v *view) {
-	if drawn := v.drawKeyframe(); drawn != v.keyframeDrawn {
-		// A paint-only change flipped whether v draws its keyframe in its
-		// snapshot (a shadow, effect or other style): its placement takes or
-		// leaves the keyframe, so its parent places it again, once.
-		w.moved(v)
+	if w.keyframeChanged(v) {
 		return
 	}
 	if v.widget != 0 {
@@ -1016,8 +1018,6 @@ func (w *window) placeWith(v *view, ox, oy float32, applyParentZoom bool) {
 	}
 	f := v.shownFrame()
 	var t uintptr
-	// A keyframe drawn in v's own snapshot (drawKeyframe) is not part of
-	// its allocation: its parent places it by its frame alone.
 	hasXform := v.hasOwnTransform() && !v.drawKeyframe()
 	if applyParentZoom && !hasXform {
 		if p := v.parent; p != nil && p.kind == driver.KindScroll && p.zoomScale() != 1 {

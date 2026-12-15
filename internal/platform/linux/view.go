@@ -133,9 +133,9 @@ type view struct {
 	transition *transition
 	// keyframeStart is when the keyframe animation of style began.
 	keyframeStart time.Time
-	// keyframeDrawn is whether the view's keyframe is applied inside its own
-	// snapshot rather than in its placement (drawKeyframe), as of the last
-	// step: a change of it reallocates the parent once.
+	// keyframeDrawn is the value of drawKeyframe last recorded by step, moved,
+	// reposition, changed or a change path: a change of it reallocates the
+	// parent once.
 	keyframeDrawn bool
 	scrolling     *scrollbar.OffsetAnimation
 	// wheeling is a mouse wheel's eased movement of a scroll view (wheelEase).
@@ -187,7 +187,14 @@ func (v *view) ownsChildWidget(widget uintptr) bool {
 // hasOwnTransform reports whether placing v requires a general matrix transform
 // beyond its parent's scroll zoom (which a scroll content layer applies once).
 func (v *view) hasOwnTransform() bool {
-	if v.transition != nil || styleHasTransform(&v.style) {
+	return v.hasOwnExtraTransform() || v.style.Animation.Active()
+}
+
+// hasOwnExtraTransform reports whether v has a transform of its own besides
+// its keyframe animation: a style transform, a running transition, animated
+// transform values, a layout animation's scale or the parent's perspective.
+func (v *view) hasOwnExtraTransform() bool {
+	if v.transition != nil || v.style.Transform != (driver.Transform{}) {
 		return true
 	}
 	if v.animated != nil && v.animated.Set&driver.AnimatedTransformMask != 0 {

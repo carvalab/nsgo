@@ -254,17 +254,17 @@ func (w *window) keyframeDraw(v *view) keyframeDrawAction {
 	return keyframeRedraw
 }
 
-// keyframeChanged records whether v draws its keyframe in its snapshot after
-// a change to its events, children, hosted widgets or parts, and allocates
-// its parent again when that flipped, as NSH's moved() does when
-// uses_draw_extra changes.
-func (w *window) keyframeChanged(v *view) {
-	if v == nil {
-		return
+// keyframeChanged records whether v draws its keyframe in its snapshot
+// (drawKeyframe) after one of its inputs changed, reporting whether that
+// flipped: a flip moves the keyframe into or out of v's placement, so its
+// parent is allocated once, as NSH's moved() does when uses_draw_extra
+// changes.
+func (w *window) keyframeChanged(v *view) bool {
+	if v == nil || !v.setKeyframeDrawn(v.drawKeyframe()) {
+		return false
 	}
-	if v.setKeyframeDrawn(v.drawKeyframe()) {
-		w.moved(v)
-	}
+	w.movedPlaced(v)
+	return true
 }
 
 // setKeyframeDrawn records whether v draws its keyframe in its snapshot,

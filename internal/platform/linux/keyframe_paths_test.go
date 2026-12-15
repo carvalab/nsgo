@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/nsgo-dev/nsgo/internal/driver"
 )
 
 // TestPaintPathsPlaceWithoutTheDrawnKeyframe fails if a function that places
@@ -79,65 +81,78 @@ func TestPaintPathsPlaceWithoutTheDrawnKeyframe(t *testing.T) {
 	}
 }
 
-// TestStepFlipMovesTheParent fails if the keyframe draw flip in step calls
-// changed (a draw alone) instead of moved, which allocates the parent again
-// when the view's placement takes or leaves the keyframe.
-func TestStepFlipMovesTheParent(t *testing.T) {
+// TestEffectAreaChangeSyncsAfterIt fails if an effect path records the
+// drawn-keyframe flag before it changes the fxArea that drawKeyframe reads
+// (endEffect, attachEffect): the flip then goes unnoticed and the parent is
+// not allocated again.
+func TestEffectAreaChangeSyncsAfterIt(t *testing.T) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "animate.go", nil, 0)
+	f, err := parser.ParseFile(fset, "effect.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
+	syncedBefore := 0
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "step" {
+		if !ok || fn.Body == nil || (fn.Name.Name != "endEffect" && fn.Name.Name != "attachEffect") {
 			continue
 		}
+		var areas, synced []token.Pos
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			sw, ok := n.(*ast.SwitchStmt)
-			if !ok || sw.Body == nil {
-				return true
-			}
-			call, ok := sw.Tag.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "keyframeDraw" {
-				return true
-			}
-			for _, st := range sw.Body.List {
-				cc, ok := st.(*ast.CaseClause)
-				if !ok || len(cc.List) != 1 {
-					continue
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for _, l := range x.Lhs {
+					if sel, ok := l.(*ast.SelectorExpr); ok && sel.Sel.Name == "fxArea" {
+						areas = append(areas, x.Pos())
+					}
 				}
-				id, ok := cc.List[0].(*ast.Ident)
-				if !ok || id.Name != "keyframeReallocate" {
-					continue
-				}
-				found = true
-				moved := false
-				for _, bs := range cc.Body {
-					ast.Inspect(bs, func(m ast.Node) bool {
-						c, ok := m.(*ast.CallExpr)
-						if !ok {
-							return true
-						}
-						if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "moved" {
-							moved = true
-						}
-						return true
-					})
-				}
-				if !moved {
-					t.Errorf("%s: the keyframeReallocate case does not call moved, so the parent is not allocated on a flip", fset.Position(cc.Pos()))
+			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "keyframeChanged" {
+					synced = append(synced, x.Pos())
 				}
 			}
 			return true
 		})
+		if len(areas) == 0 || len(synced) == 0 {
+			t.Errorf("%s: fxArea assignments %d, keyframeChanged calls %d", fn.Name.Name, len(areas), len(synced))
+			continue
+		}
+		for _, a := range areas {
+			later := false
+			for _, c := range synced {
+				if c > a {
+					later = true
+					break
+				}
+			}
+			if !later {
+				t.Errorf("%s: %s changes fxArea with no keyframeChanged after it", fset.Position(a), fn.Name.Name)
+				syncedBefore++
+			}
+		}
 	}
-	if !found {
-		t.Fatal("step has no switch on keyframeDraw with a keyframeReallocate case")
+	_ = syncedBefore
+}
+
+// TestEffectAreaClearsTheDraw checks the predicate the effect paths drive:
+// a host with an effect area draws no keyframe in its snapshot, and clearing
+// the area puts it back, so the recorded flag flips once.
+func TestEffectAreaClearsTheDraw(t *testing.T) {
+	v := &view{widget: 1, kind: driver.KindView, keyframeDrawn: true}
+	v.style = driver.DefaultViewStyle
+	v.style.Animation = driver.KeyframeAnimation{Keyframes: driver.KeyframesSpin}
+	v.fxArea = 1
+	if v.drawKeyframe() {
+		t.Fatal("a view hosting an effect area should not draw its keyframe in its snapshot")
+	}
+	if !v.setKeyframeDrawn(v.drawKeyframe()) || v.keyframeDrawn {
+		t.Fatal("clearing the draw was not recorded")
+	}
+	v.fxArea = 0
+	if !v.drawKeyframe() {
+		t.Fatal("with its effect area gone the view draws its keyframe again")
+	}
+	if !v.setKeyframeDrawn(v.drawKeyframe()) || !v.keyframeDrawn {
+		t.Fatal("the flip back was not recorded")
 	}
 }
