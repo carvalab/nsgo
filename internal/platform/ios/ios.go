@@ -92,6 +92,8 @@ type view struct {
 
 	// transformedKids is ItemOverflow's Transformed: a child may be drawn transformed, outside overflow.
 	transformedKids bool
+	// ruleHit says the native view has the Go hitTest: override, changed as the view's rules come and go.
+	ruleHit bool
 
 	layout *apple.Layout // a text view's
 	box    driver.Bounds
@@ -407,7 +409,8 @@ var (
 	selContentOffset                 = sel("contentOffset")
 	selSetContentSize                = sel("setContentSize:")
 
-	classView, classSurface, classInput, classScroll, classWatcher, classController, classWindow objc.Class
+	classView, classRuleView, classSurface, classInput, classRuleInput, classRuleText, classContainer objc.Class
+	classScroll, classWatcher, classController, classWindow                                           objc.Class
 	// surfaceMethods are the surface's, NsgoSurface's and NSGoView's.
 	surfaceMethods []objc.MethodDef
 
@@ -440,7 +443,6 @@ func loadUIKit() {
 
 	uiView := apple.Class("UIView")
 	common := []objc.MethodDef{
-		{Cmd: sel("hitTest:withEvent:"), Fn: hitTest},
 		{Cmd: sel("touchesBegan:withEvent:"), Fn: touchesBegan},
 		{Cmd: sel("touchesMoved:withEvent:"), Fn: touchesMoved},
 		{Cmd: sel("touchesEnded:withEvent:"), Fn: touchesEnded},
@@ -456,7 +458,13 @@ func loadUIKit() {
 	registerNav()
 	registerSelection()
 	registerContent()
-	classView = register("NsgoView", uiView, nil, slices.Concat(common, pressMethods(), keyboardResponderMethods()))
+	// The rule classes carry the views' methods too, as siblings of the
+	// plain classes: a view changes between them with object_setClass, so
+	// neither is a subclass of the other and a send to super reaches UIKit.
+	viewMethods := slices.Concat(common, pressMethods(), keyboardResponderMethods())
+	classView = register("NsgoView", uiView, nil, viewMethods)
+	classRuleView = register("NsgoRuleView", uiView, nil, slices.Concat(viewMethods, hitTestMethod()))
+	classContainer = register("NsgoContainer", uiView, nil, slices.Concat(viewMethods, []objc.MethodDef{{Cmd: sel("hitTest:withEvent:"), Fn: containerHitTest}}))
 	registerTextInput(slices.Concat(common, pressMethods()))
 	surfaceMethods = append(common,
 		objc.MethodDef{Cmd: sel("layoutSubviews"), Fn: surfaceLayout},
@@ -519,8 +527,10 @@ func loadUIKit() {
 	classWatcher = register("NsgoTouchWatcher", apple.Class("UIGestureRecognizer"), nil, []objc.MethodDef{
 		{Cmd: sel("touchesBegan:withEvent:"), Fn: watcherBegan},
 	})
-	classInput = register("NsgoInput", uiView, []*objc.Protocol{objc.GetProtocol("UITextFieldDelegate"),
-		objc.GetProtocol("UITextViewDelegate")}, append(common, inputMethods()...))
+	inputDefs := slices.Concat(common, inputMethods())
+	inputProtocols := []*objc.Protocol{objc.GetProtocol("UITextFieldDelegate"), objc.GetProtocol("UITextViewDelegate")}
+	classInput = register("NsgoInput", uiView, inputProtocols, inputDefs)
+	classRuleInput = register("NsgoRuleInput", uiView, inputProtocols, slices.Concat(inputDefs, hitTestMethod()))
 	registerInput()
 	registerScrollGestures()
 	classScroll = register("NsgoScrollView", apple.Class("UIScrollView"),
@@ -2063,6 +2073,7 @@ func (s *surface) apply(b *driver.MountBatch) {
 			s.appear(v, lb, it.Parent)
 		case driver.ItemOverflow:
 			v.overflow, v.transformedKids = it.Frame, it.Transformed
+			v.syncHitTestClass()
 		case driver.ItemMatch:
 			s.match(v, s.views[it.Before], lb)
 		case driver.ItemFrame:
@@ -2244,6 +2255,7 @@ func (s *surface) apply(b *driver.MountBatch) {
 				s.topmostCaptures = slices.DeleteFunc(s.topmostCaptures, func(o *view) bool { return o == v })
 			}
 			v.activation, v.handoff, v.area, v.selectable = p.PanActivation, p.PanScrollHandoff, p.SelectionArea, p.Selectable
+			v.syncHitTestClass()
 			v.selActions = p.SelectionActionList()
 			if v.selColor != p.SelectionColor {
 				v.selColor = p.SelectionColor
@@ -2626,130 +2638,6 @@ func (v *view) pressed(kind driver.EventKind) {
 	e := *v.pressAt
 	e.Kind = kind
 	v.report(e)
-}
-
-// hitTest is UIKit's hit test of self at p, in its own coordinates, by
-// its pointer events and hit slop, and looking in its children where
-// they reach outside it, as core.Reach says.
-func hitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint, event objc.ID) objc.ID {
-	v := views[self]
-	if v == nil || v.native != self {
-		return apple.SendSuper[objc.ID](self, cmd, p, event)
-	}
-	b := objc.Send[apple.CGRect](self, selBounds)
-	frame := driver.Bounds{Size: driver.Size{Width: driver.Points(b.Size.Width), Height: driver.Points(b.Size.Height)}}
-	at := driver.Point{X: driver.Points(p.X - b.Origin.X), Y: driver.Points(p.Y - b.Origin.Y)}
-	own, children := driver.ReachView(frame.Size, v.viewProps(), v.overflow, v.transformedKids, at)
-	if !frame.Contains(at) {
-		if objc.Send[bool](self, sel("isHidden")) || !objc.Send[bool](self, sel("isUserInteractionEnabled")) {
-			return 0
-		}
-		// A selection's knobs stand out of its text or its area.
-		if v.reachesEnds(p) {
-			return self
-		}
-		if sl := v.surface.selecting; sl != nil && sl.area == v {
-			for _, h := range sl.handles {
-				if h == 0 {
-					continue
-				}
-				local := objc.Send[apple.CGPoint](self, sel("convertPoint:toView:"), p, h)
-				if hit := h.Send(cmd, local, event); hit != 0 {
-					return hit
-				}
-			}
-		}
-		if children {
-			subs := self.Send(sel("subviews"))
-			for i := objc.Send[int](subs, sel("count")) - 1; i >= 0; i-- {
-				sub := subs.Send(sel("objectAtIndex:"), i)
-				local := objc.Send[apple.CGPoint](self, sel("convertPoint:toView:"), p, sub)
-				if hit := sub.Send(cmd, local, event); hit != 0 {
-					return hit
-				}
-			}
-		}
-		if own {
-			if v.glassInteractive && v.backdrop != 0 {
-				return v.glassHit(cmd, p, event)
-			}
-			return self
-		}
-		return 0
-	}
-	hit := apple.SendSuper[objc.ID](self, cmd, p, event)
-	if hit != 0 && hit != self && hit == v.container {
-		// The holder of v's children, hit where no child is, is v itself; an input's editor, also v's, takes its own clicks.
-		hit = self
-	}
-	backdropHit := v.isBackdropHit(hit)
-	switch {
-	case !own && !children:
-		return 0
-	case !children && hit != 0: // box-only
-		if v.glassInteractive && v.backdrop != 0 {
-			return v.glassHit(cmd, p, event)
-		}
-		return self
-	case !own && (hit == self || backdropHit): // box-none
-		return 0
-	}
-	if v.glassInteractive && v.backdrop != 0 && hit != 0 && !backdropHit {
-		if hit == self || ((v.pressable() || v.events.Has(driver.EventPan)) && !childTakesTouch(hit, self)) {
-			return v.glassHit(cmd, p, event)
-		}
-	}
-	return hit
-}
-
-// isBackdropHit reports whether hit is v's backdrop view or a subview inside it.
-func (v *view) isBackdropHit(hit objc.ID) bool {
-	return hit != 0 && v.backdrop != 0 && (hit == v.backdrop || objc.Send[bool](hit, selIsDescendant, v.backdrop))
-}
-
-// glassHit returns the view inside v's interactive glass backdrop that should
-// receive touches at p, falling back to its content view when p is in hitSlop
-// outside the backdrop's bounds.
-func (v *view) glassHit(cmd objc.SEL, p apple.CGPoint, event objc.ID) objc.ID {
-	if v.backdrop == 0 {
-		return v.native
-	}
-	local := objc.Send[apple.CGPoint](v.native, sel("convertPoint:toView:"), p, v.backdrop)
-	if hit := v.backdrop.Send(cmd, local, event); hit != 0 {
-		return hit
-	}
-	if content := v.backdrop.Send(sel("contentView")); content != 0 {
-		return content
-	}
-	return v.backdrop
-}
-
-// childTakesTouch reports whether hit, or any ancestor below stop, handles its
-// own touches (an interactive child, editor, scroll/web/video/native view,
-// selectable text, or nested interactive glass) and should keep the touch rather
-// than routing it to stop's interactive glass backdrop.
-func childTakesTouch(hit, stop objc.ID) bool {
-	owner := views[stop]
-	for n := hit; n != 0 && n != stop; n = n.Send(selSuperview) {
-		if owner != nil && (n == owner.container || owner.isBackdropHit(n)) {
-			continue
-		}
-		c := views[n]
-		if c == nil {
-			return true
-		}
-		if c.native != n && n != c.container {
-			return true
-		}
-		if c.kind == driver.KindInput || c.kind == driver.KindScroll || c.kind == driver.KindWeb ||
-			c.kind == driver.KindVideo || c.kind == driver.KindNative {
-			return true
-		}
-		if c.pressable() || c.events != 0 || c.area || c.selectable == driver.SelectableOn || c.glassInteractive {
-			return true
-		}
-	}
-	return false
 }
 
 // within reports whether p, in v's coordinates, is on v of bounds b or

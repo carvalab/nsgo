@@ -50,7 +50,7 @@ func (s *surface) container(host *view) objc.ID {
 	if host.container != 0 {
 		return host.container
 	}
-	c := apple.NewChildContainer(host.native, objc.ID(classView), false, func(sub objc.ID) bool {
+	c := apple.NewChildContainer(host.native, objc.ID(classContainer), false, func(sub objc.ID) bool {
 		w := views[sub]
 		return w != nil && w != host || sub == host.componentView ||
 			host.input != nil && (sub == host.input.field || sub == host.input.label) ||

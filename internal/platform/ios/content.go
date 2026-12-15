@@ -462,6 +462,7 @@ func (v *view) styleTint(vs *driver.ViewStyle) {
 
 // setBackdrop gives v the backdrop its style asks for, or takes it away.
 func (v *view) setBackdrop(vs *driver.ViewStyle) {
+	defer v.syncHitTestClass()
 	prev := v.backdropKind
 	next := chooseBackdrop(vs, hasGlass())
 	plan := planBackdropTransition(prev, next, vs, v.animated.Has(driver.PropBackground))

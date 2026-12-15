@@ -3,6 +3,7 @@
 package ios
 
 import (
+	"slices"
 	"unicode/utf16"
 
 	"github.com/ebitengine/purego/objc"
@@ -60,6 +61,7 @@ func registerTextInput(common []objc.MethodDef) {
 	}
 	if apple.Class("UITextPosition") == 0 || apple.Class("UITextRange") == 0 || apple.Class("UITextSelectionRect") == 0 {
 		classText = register("NsgoText", apple.Class("UIView"), nil, common)
+		classRuleText = register("NsgoRuleText", apple.Class("UIView"), nil, slices.Concat(common, hitTestMethod()))
 		return
 	}
 	classTextPosition = register("NsgoTextPosition", apple.Class("UITextPosition"), nil, []objc.MethodDef{
@@ -90,6 +92,7 @@ func registerTextInput(common []objc.MethodDef) {
 	}
 	methods := append(append([]objc.MethodDef{}, common...), textInputMethods()...)
 	classText = register("NsgoText", apple.Class("UIView"), protocols, methods)
+	classRuleText = register("NsgoRuleText", apple.Class("UIView"), protocols, slices.Concat(methods, hitTestMethod()))
 }
 
 // textPosition returns an autoreleased position at offset.
