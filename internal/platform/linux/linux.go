@@ -2005,6 +2005,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				if w.insertWidget(p, v, before, at) {
 					queueScrollSync(p)
 				}
+				w.keyframeChanged(p)
 				w.inserted(v, p, lb)
 				if v.kind == driver.KindModal || w.modalCount > 0 {
 					focusTreeDirty = true
@@ -2149,6 +2150,7 @@ func (w *window) apply(b *driver.MountBatch) {
 			}
 		case driver.ItemInput:
 			w.configure(v, it.Input())
+			w.keyframeChanged(v)
 			focusSingles = append(focusSingles, v)
 		case driver.ItemInputValue:
 			w.setValue(v, it.Value, it.Count)
@@ -2186,6 +2188,7 @@ func (w *window) apply(b *driver.MountBatch) {
 					labels = append(labels, v)
 				}
 				v.props = *it.ViewProps
+				w.keyframeChanged(v)
 				if v.props.Disabled && w.drop.over == v {
 					w.setDropOver(nil)
 				}

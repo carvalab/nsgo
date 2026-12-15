@@ -97,6 +97,7 @@ func (w *window) setEffect(v *view, sh *driver.Shader) {
 	if fx == nil {
 		fx = &effect{}
 		v.fx = fx
+		w.keyframeChanged(v)
 	}
 	if fx.gl == nil {
 		if !loadGL() {
@@ -448,6 +449,7 @@ func (w *window) endEffect(v *view) {
 		return
 	}
 	v.fx = nil
+	w.keyframeChanged(v)
 	delete(w.effects, v)
 	if fx.gl != nil {
 		for _, id := range fx.signal {

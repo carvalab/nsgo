@@ -664,6 +664,7 @@ func (w *window) markAllocNeeded(v *view) {
 
 // moved tells GTK that v's frame, transform or visibility AND its own drawing changed: its parent places it again and v re-snapshots. A tray icon's tree draws its icon again instead (queueTrayDraw), as do reposition and changed.
 func (w *window) moved(v *view) {
+	v.keyframeDrawn = v.drawKeyframe()
 	if v.widget == 0 {
 		return
 	}
@@ -676,6 +677,7 @@ func (w *window) moved(v *view) {
 
 // reposition tells GTK that only v's placement or transform in its parent changed: its parent re-allocates it with the new transform while GTK keeps v's cached GskRenderNode intact. Views whose own snapshot depends on their transform (BackfaceHidden or shader effects) still queue a draw.
 func (w *window) reposition(v *view) {
+	v.keyframeDrawn = v.drawKeyframe()
 	if v.widget == 0 {
 		return
 	}
@@ -690,6 +692,13 @@ func (w *window) reposition(v *view) {
 
 // changed tells GTK that something v draws changed.
 func (w *window) changed(v *view) {
+	if drawn := v.drawKeyframe(); drawn != v.keyframeDrawn {
+		// A paint-only change flipped whether v draws its keyframe in its
+		// snapshot (a shadow, effect or other style): its placement takes or
+		// leaves the keyframe, so its parent places it again, once.
+		w.moved(v)
+		return
+	}
 	if v.widget != 0 {
 		w.queueTrayDraw()
 		gtkWidgetQueueDraw(v.widget)
@@ -1007,9 +1016,9 @@ func (w *window) placeWith(v *view, ox, oy float32, applyParentZoom bool) {
 	}
 	f := v.shownFrame()
 	var t uintptr
-	// A keyframe drawn in v's own snapshot (keyframeDrawn) is not part of
+	// A keyframe drawn in v's own snapshot (drawKeyframe) is not part of
 	// its allocation: its parent places it by its frame alone.
-	hasXform := v.hasOwnTransform() && !v.keyframeDrawn
+	hasXform := v.hasOwnTransform() && !v.drawKeyframe()
 	if applyParentZoom && !hasXform {
 		if p := v.parent; p != nil && p.kind == driver.KindScroll && p.zoomScale() != 1 {
 			hasXform = true

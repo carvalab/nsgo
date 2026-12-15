@@ -239,18 +239,32 @@ const (
 	keyframeReallocate
 )
 
-// keyframeDraw applies v's running keyframe to its snapshot while running is
-// true and the view may draw it there (drawKeyframe), and reports what GTK
-// must do. When whether the view draws its keyframe changes, the parent is
-// allocated again once, as NSH's moved() does when uses_draw_extra changes
-// (nsh-platform-linux view.rs).
-func (w *window) keyframeDraw(v *view, running bool) keyframeDrawAction {
-	drawn := running && v.drawKeyframe()
+// keyframeDraw records whether v draws its keyframe in its snapshot
+// (drawKeyframe) and reports what GTK must do for the frame: allocate v's
+// parent once when the answer flipped, as NSH's moved() does when
+// uses_draw_extra changes (nsh-platform-linux view.rs), or allocate it while
+// the keyframe stays in the placement, and redraw v alone while it stays in
+// the snapshot.
+func (w *window) keyframeDraw(v *view) keyframeDrawAction {
+	drawn := v.drawKeyframe()
 	flipped := v.setKeyframeDrawn(drawn)
 	if !drawn || flipped {
 		return keyframeReallocate
 	}
 	return keyframeRedraw
+}
+
+// keyframeChanged records whether v draws its keyframe in its snapshot after
+// a change to its events, children, hosted widgets or parts, and allocates
+// its parent again when that flipped, as NSH's moved() does when
+// uses_draw_extra changes.
+func (w *window) keyframeChanged(v *view) {
+	if v == nil {
+		return
+	}
+	if v.setKeyframeDrawn(v.drawKeyframe()) {
+		w.moved(v)
+	}
 }
 
 // setKeyframeDrawn records whether v draws its keyframe in its snapshot,
@@ -294,7 +308,7 @@ func (w *window) step(v *view, now time.Time) bool {
 		}
 	}
 	if a := v.style.Animation; a.Active() && !w.motionReduced() {
-		switch w.keyframeDraw(v, true) {
+		switch w.keyframeDraw(v) {
 		case keyframeReallocate:
 			w.moved(v)
 		default:
@@ -303,10 +317,9 @@ func (w *window) step(v *view, now time.Time) bool {
 		if _, running := a.At(now.Sub(v.keyframeStart)); running {
 			keep = true
 		}
-	} else if v.keyframeDrawn {
+	} else if v.setKeyframeDrawn(false) {
 		// The animation stopped or its style left it: v's placement takes the
 		// keyframe again, with one allocation of its parent.
-		v.keyframeDrawn = false
 		w.moved(v)
 	}
 	if m := v.wheeling; m != nil {

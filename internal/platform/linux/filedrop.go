@@ -30,6 +30,7 @@ func (w *window) setEvents(v *view, events driver.EventMask) {
 	v.fs.Events = events
 	had, has := v.events.Has(driver.EventFileDrop), events.Has(driver.EventFileDrop)
 	v.events = events
+	w.keyframeChanged(v)
 	w.setCursor(v)
 	switch {
 	case !had && has:

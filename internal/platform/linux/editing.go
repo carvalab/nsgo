@@ -620,6 +620,7 @@ func (w *window) releaseEditor(v *view) {
 	}
 	if v.entry != 0 {
 		w.dropEditor(v)
+		w.keyframeChanged(v)
 	}
 }
 

@@ -259,6 +259,7 @@ func (w *window) setShader(v *view, sh *driver.Shader) {
 		}
 		g := &glShaderView{area: gtkGLAreaNew()}
 		v.shader = g
+		w.keyframeChanged(v)
 		if gtkGLAreaSetAllowedAPIs != nil {
 			const both = 1 | 2 // GDK_GL_API_GL | GDK_GL_API_GLES
 			gtkGLAreaSetAllowedAPIs(g.area, both)

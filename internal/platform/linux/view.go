@@ -227,6 +227,9 @@ func (v *view) detach() {
 			if v.style.BlendMode != driver.BlendNormal {
 				p.blendingChildren--
 			}
+			if p.win != nil {
+				p.win.keyframeChanged(p)
+			}
 		}
 		v.parent = nil
 	}

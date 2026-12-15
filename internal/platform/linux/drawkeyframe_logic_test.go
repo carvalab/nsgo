@@ -121,7 +121,7 @@ func TestDrawKeyframe(t *testing.T) {
 // TestPlacementLeavesOutDrawnKeyframe checks the one matrix helper the
 // allocation and the snapshot paths use: a view that draws its keyframe in
 // its own snapshot is placed without it, while hit tests keep the full
-// placement.
+// placement, and a style change that stops the draw puts it back.
 func TestPlacementLeavesOutDrawnKeyframe(t *testing.T) {
 	v := &view{widget: 1, kind: driver.KindView}
 	v.style = driver.DefaultViewStyle
@@ -129,19 +129,15 @@ func TestPlacementLeavesOutDrawnKeyframe(t *testing.T) {
 	v.frame = driver.Bounds{Origin: driver.Point{X: 5, Y: 7}, Size: driver.Size{Width: 24, Height: 24}}
 	v.keyframeStart = time.Now().Add(-250 * time.Millisecond) // a quarter turn of the 1 s spin
 	base := driver.Translate3D(5, 7, 0)
-	if v.placement(0, 0) == base {
-		t.Fatal("the full placement has no keyframe turn")
-	}
-	v.keyframeDrawn = true
 	if got := v.placedMatrix(0, 0); got != base {
-		t.Fatalf("placedMatrix = %v, want its frame alone %v", got, base)
+		t.Fatalf("placedMatrix = %v, want its frame alone %v while it draws the keyframe", got, base)
 	}
 	if v.placement(0, 0) == base {
 		t.Fatal("hit-testing placement lost the keyframe")
 	}
-	v.keyframeDrawn = false
+	v.style.Effects = &driver.Effects{Shadows: []driver.BoxShadow{{Color: driver.RGB(0), Blur: 4}}}
 	if v.placedMatrix(0, 0) == base {
-		t.Fatal("placedMatrix kept out the keyframe of a view that does not draw it")
+		t.Fatal("placedMatrix kept out the keyframe of a view with an outer shadow")
 	}
 }
 
@@ -154,29 +150,77 @@ func TestKeyframeDrawFlipReallocatesOnce(t *testing.T) {
 	v := &view{widget: 1, kind: driver.KindView}
 	v.style = driver.DefaultViewStyle
 	v.style.Animation = driver.KeyframeAnimation{Keyframes: driver.KeyframesSpin}
-	if got := w.keyframeDraw(v, true); got != keyframeReallocate || !v.keyframeDrawn {
+	if got := w.keyframeDraw(v); got != keyframeReallocate || !v.keyframeDrawn {
 		t.Fatalf("starting to draw the keyframe: %v, drawn=%v", got, v.keyframeDrawn)
 	}
 	for range 3 {
-		if got := w.keyframeDraw(v, true); got != keyframeRedraw {
+		if got := w.keyframeDraw(v); got != keyframeRedraw {
 			t.Fatalf("a frame that keeps drawing the keyframe allocated its parent: %v", got)
 		}
 	}
 	// A child appears: the view leaves the snapshot path, and its parent is
 	// allocated once.
 	v.children = []*view{{}}
-	if got := w.keyframeDraw(v, true); got != keyframeReallocate || v.keyframeDrawn {
+	if got := w.keyframeDraw(v); got != keyframeReallocate || v.keyframeDrawn {
 		t.Fatalf("a child taking the keyframe out of the snapshot: %v, drawn=%v", got, v.keyframeDrawn)
 	}
 	// The animation stops while the view still draws it: allocated once.
 	v.children = nil
-	if got := w.keyframeDraw(v, true); got != keyframeReallocate || !v.keyframeDrawn {
+	if got := w.keyframeDraw(v); got != keyframeReallocate || !v.keyframeDrawn {
 		t.Fatalf("drawing the keyframe again: %v, drawn=%v", got, v.keyframeDrawn)
 	}
-	if got := w.keyframeDraw(v, true); got != keyframeRedraw {
+	if got := w.keyframeDraw(v); got != keyframeRedraw {
 		t.Fatalf("steady drawn frame: %v", got)
 	}
-	if got := w.keyframeDraw(v, false); got != keyframeReallocate || v.keyframeDrawn {
-		t.Fatalf("the animation stopping: %v, drawn=%v", got, v.keyframeDrawn)
+	if v.setKeyframeDrawn(false) != true {
+		t.Fatal("the animation stopping did not flip the drawn flag")
+	}
+}
+
+// TestFiniteKeyframeEndsApplied checks a finite animation: after its last
+// iteration At returns its last frame with running false while the style
+// still names the keyframes (Animation.Active() stays true), so the resting
+// matrix still applies and the view still draws it in its snapshot. The view
+// is no longer stepped then, so the flag must flip at a change to its style:
+// a shadow or hosted widget takes the keyframe back into the placement once.
+func TestFiniteKeyframeEndsApplied(t *testing.T) {
+	w := &window{}
+	v := &view{widget: 1, kind: driver.KindView, win: w}
+	v.style = driver.DefaultViewStyle
+	v.style.Animation = driver.KeyframeAnimation{Keyframes: driver.KeyframesSpin, Iterations: 1}
+	v.frame = driver.Bounds{Origin: driver.Point{X: 5, Y: 7}, Size: driver.Size{Width: 24, Height: 24}}
+	v.keyframeStart = time.Now().Add(-5 * time.Second)
+	if _, running := v.style.Animation.At(5 * time.Second); running {
+		t.Fatal("a one-iteration animation still runs after its cycle")
+	}
+	if !v.style.Animation.Active() {
+		t.Fatal("Active() should stay true: it names the keyframes, not the run")
+	}
+	if !v.drawKeyframe() {
+		t.Fatal("the resting keyframe still applies, so it should draw in the snapshot")
+	}
+	if w.keyframeDraw(v) != keyframeReallocate || !v.keyframeDrawn {
+		t.Fatal("the last stepped frame did not record the drawn keyframe")
+	}
+	// The animation is over and v is never stepped again: a style change that
+	// adds an outer shadow must flip the flag and allocate its parent once.
+	v.style.Effects = &driver.Effects{Shadows: []driver.BoxShadow{{Color: driver.RGB(0), Blur: 4}}}
+	if v.drawKeyframe() {
+		t.Fatal("a view with an outer shadow should not draw its keyframe in the snapshot")
+	}
+	if !v.setKeyframeDrawn(v.drawKeyframe()) || v.keyframeDrawn {
+		t.Fatal("the style change did not flip the flag of a view out of the animation list")
+	}
+	if w.keyframeDraw(v) != keyframeReallocate {
+		t.Fatal("the parent was not allocated again after the flip")
+	}
+	// A style that drops the animation clears the draw too.
+	v.style.Effects = nil
+	if !v.drawKeyframe() {
+		t.Fatal("removing the shadow should restore the draw")
+	}
+	v.style.Animation = driver.KeyframeAnimation{}
+	if v.drawKeyframe() {
+		t.Fatal("a view without a keyframe animation should not draw one")
 	}
 }

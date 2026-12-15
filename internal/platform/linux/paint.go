@@ -53,7 +53,7 @@ func (w *window) snapshotView(v *view, snap uintptr) {
 	}
 	size := v.shownFrame().Size
 	width, height := float32(size.Width), float32(size.Height)
-	if v.keyframeDrawn {
+	if v.drawKeyframe() {
 		// Its keyframe is drawn here rather than in its allocation
 		// (drawKeyframe): its parent keeps its own render node and GTK skips
 		// the window's layout, which would request a motion event for the

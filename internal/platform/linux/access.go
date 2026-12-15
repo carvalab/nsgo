@@ -840,6 +840,7 @@ func (w *window) setCanvasParts(v *view, nodes []driver.CanvasNode) {
 		}
 	}
 	v.parts = nextParts
+	w.keyframeChanged(v)
 	if focusedID != "" {
 		if idx := driver.FindCanvasNode(nodes, focusedID); idx >= 0 {
 			if created[idx] || (w.focusedPartCanvas == v && focusedWidget != nextParts[idx].widget) {

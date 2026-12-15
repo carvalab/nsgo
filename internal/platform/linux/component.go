@@ -33,6 +33,7 @@ func (w *window) configureNative(v *view, c *driver.NativeConfig) {
 	}
 	if v.native == nil {
 		v.native = &component{}
+		w.keyframeChanged(v)
 		w.makeComponent(v, c.Component)
 	}
 	if comp := v.native.comp; comp != nil {
@@ -94,6 +95,7 @@ func (w *window) closeNative(v *view) {
 	}
 	w.unhost(v, &nc.hosted)
 	v.native = nil
+	w.keyframeChanged(v)
 	if nc.comp != nil {
 		nc.comp.Close()
 	}

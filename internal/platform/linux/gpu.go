@@ -830,6 +830,7 @@ func (w *window) setGPU(v *view, cfg driver.GPUViewConfig) {
 			cfg:  cfg,
 		}
 		v.gpu = g
+		w.keyframeChanged(v)
 		if gtkGLAreaSetAllowedAPIs != nil {
 			const both = 1 | 2 // GDK_GL_API_GL | GDK_GL_API_GLES
 			gtkGLAreaSetAllowedAPIs(g.area, both)
@@ -932,6 +933,7 @@ func (w *window) closeGPU(v *view) {
 	g.hasRendered = false
 	w.unhost(v, &g.hosted)
 	v.gpu = nil
+	w.keyframeChanged(v)
 }
 
 // SubmitGPU implements engine.Platform: queues an off-commit GPUFrame from the engine goroutine and wakes the GTK main loop to schedule gtk_gl_area_queue_render without touching the UI view tree.

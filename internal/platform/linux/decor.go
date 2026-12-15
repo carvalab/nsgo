@@ -381,9 +381,16 @@ func (v *view) keyframe() (driver.Keyframe, bool) {
 // with an engine pass for a pointer that did not move. Hit testing is
 // unchanged: it follows v's placement, keyframe included.
 func (v *view) drawKeyframe() bool {
-	if v.widget == 0 || !v.style.Animation.Active() {
-		// A view with no widget draws nowhere: a view's keyframe step only
-		// runs with a widget, so such a view never sets keyframeDrawn.
+	if v.widget == 0 {
+		// A view with no widget draws nowhere.
+		return false
+	}
+	// The predicate is what keyframe() (and so placement()) applies: a style
+	// naming keyframes, not reduced motion. Animation.Active() stays true
+	// after a finite animation's last iteration: At then returns its last
+	// frame with running false, and the matrix still applies. So a resting
+	// keyframe still draws in the snapshot until a style change drops it.
+	if !v.style.Animation.Active() || (v.win != nil && v.win.motionReduced()) {
 		return false
 	}
 	if v.transition != nil {
@@ -457,9 +464,9 @@ func (v *view) placement(ox, oy float32) driver.Matrix3D {
 
 // placedMatrix returns the matrix the platform allocates and composes v with:
 // its placement without the keyframe while v draws it in its own snapshot
-// (keyframeDrawn), as NSH's transform() leaves out its extra transform.
+// (drawKeyframe), as NSH's transform() leaves out its extra transform.
 func (v *view) placedMatrix(ox, oy float32) driver.Matrix3D {
-	return v.placementFor(ox, oy, !v.keyframeDrawn)
+	return v.placementFor(ox, oy, !v.drawKeyframe())
 }
 
 func (v *view) placementFor(ox, oy float32, keyframe bool) driver.Matrix3D {

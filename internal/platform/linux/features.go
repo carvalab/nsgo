@@ -95,6 +95,7 @@ func (*window) EnableShaders() {
 				if v.shader != nil {
 					w.unhost(v, &v.shader.hosted)
 					v.shader = nil
+					w.keyframeChanged(v)
 				}
 			},
 		})

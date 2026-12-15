@@ -51,6 +51,7 @@ var rateWarned sync.Once
 func (w *window) configureVideo(v *view, c *driver.VideoConfig) {
 	if v.video == nil {
 		v.video = &video{}
+		w.keyframeChanged(v)
 	}
 	vd := v.video
 	old, first := vd.config, !vd.made
@@ -332,6 +333,7 @@ func (w *window) closeVideo(v *view) {
 	w.closeStream(v)
 	w.unhost(v, &vd.hosted)
 	v.video = nil
+	w.keyframeChanged(v)
 }
 
 // videoBuffer reports whether the video waits for data when that changed.
