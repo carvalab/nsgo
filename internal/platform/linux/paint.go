@@ -53,7 +53,7 @@ func (w *window) snapshotView(v *view, snap uintptr) {
 	}
 	size := v.shownFrame().Size
 	width, height := float32(size.Width), float32(size.Height)
-	if v.drawKeyframe() {
+	if v.keyframeDrawn {
 		// Its keyframe is drawn here rather than in its allocation
 		// (drawKeyframe): its parent keeps its own render node and GTK skips
 		// the window's layout, which would request a motion event for the
@@ -291,7 +291,7 @@ func (w *window) snapshotScrollLayerChildren(v *view, cur uintptr) {
 			}
 			if child == next {
 				gtkSnapshotSave(cur)
-				if t := gskMatrixTransform(0, child.placement(0, 0)); t != 0 {
+				if t := gskMatrixTransform(0, child.placedMatrix(0, 0)); t != 0 {
 					gtkSnapshotTransform(cur, t)
 					gskTransformUnref(t)
 				}
@@ -461,7 +461,7 @@ func (w *window) snapshotChildWidget(v *view, c, snap uintptr) {
 	if next := w.backdropPath[v]; next != nil && next.widget == c {
 		ox, oy := float32(math.Round(float64(v.offset.X))), float32(math.Round(float64(v.offset.Y)))
 		gtkSnapshotSave(snap)
-		if t := gskMatrixTransform(0, next.placement(ox, oy)); t != 0 {
+		if t := gskMatrixTransform(0, next.placedMatrix(ox, oy)); t != 0 {
 			gtkSnapshotTransform(snap, t)
 			gskTransformUnref(t)
 		}

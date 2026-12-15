@@ -143,7 +143,7 @@ func (w *window) snapshotBehind(host *view, snap uintptr, reach float32) bool {
 	gtkSnapshotAppendColor(snap, &c, &rect)
 	if gtkWidgetGetParent(root.widget) == w.surface {
 		gtkSnapshotSave(snap)
-		if t := gskMatrixTransform(0, root.placement(0, 0)); t != 0 {
+		if t := gskMatrixTransform(0, root.placedMatrix(0, 0)); t != 0 {
 			gtkSnapshotTransform(snap, t)
 			gskTransformUnref(t)
 		}

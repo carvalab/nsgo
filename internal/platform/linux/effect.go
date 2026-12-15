@@ -280,12 +280,12 @@ func backdropPath(root, host *view) (map[*view]*view, driver.Matrix3D, bool) {
 		return nil, driver.Identity3D, false
 	}
 	path := make(map[*view]*view, len(chain)-1)
-	m := root.placement(0, 0)
+	m := root.placedMatrix(0, 0)
 	for i := len(chain) - 1; i > 0; i-- {
 		parent, child := chain[i], chain[i-1]
 		path[parent] = child
 		ox, oy := float32(math.Round(float64(parent.offset.X))), float32(math.Round(float64(parent.offset.Y)))
-		m = m.Mul(child.placement(ox, oy))
+		m = m.Mul(child.placedMatrix(ox, oy))
 	}
 	inv, ok := m.Invert()
 	if !ok {

@@ -1007,9 +1007,9 @@ func (w *window) placeWith(v *view, ox, oy float32, applyParentZoom bool) {
 	}
 	f := v.shownFrame()
 	var t uintptr
-	// A keyframe drawn in v's own snapshot (drawKeyframe) is not part of
+	// A keyframe drawn in v's own snapshot (keyframeDrawn) is not part of
 	// its allocation: its parent places it by its frame alone.
-	hasXform := v.hasOwnTransform() && !v.drawKeyframe()
+	hasXform := v.hasOwnTransform() && !v.keyframeDrawn
 	if applyParentZoom && !hasXform {
 		if p := v.parent; p != nil && p.kind == driver.KindScroll && p.zoomScale() != 1 {
 			hasXform = true
@@ -1027,9 +1027,9 @@ func (w *window) placeWith(v *view, ox, oy float32, applyParentZoom bool) {
 			z := p.zoomScale()
 			m = driver.Translate3D(-float64(ox), -float64(oy), 0).
 				Mul(driver.Matrix3D{z, 0, 0, 0, 0, z, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}).
-				Mul(v.placement(0, 0))
+				Mul(v.placedMatrix(0, 0))
 		} else {
-			m = v.placement(ox, oy)
+			m = v.placedMatrix(ox, oy)
 		}
 		t = gskMatrixTransform(0, m)
 	}

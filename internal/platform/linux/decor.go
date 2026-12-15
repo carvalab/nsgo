@@ -382,6 +382,8 @@ func (v *view) keyframe() (driver.Keyframe, bool) {
 // unchanged: it follows v's placement, keyframe included.
 func (v *view) drawKeyframe() bool {
 	if v.widget == 0 || !v.style.Animation.Active() {
+		// A view with no widget draws nowhere: a view's keyframe step only
+		// runs with a widget, so such a view never sets keyframeDrawn.
 		return false
 	}
 	if v.transition != nil {
@@ -389,7 +391,8 @@ func (v *view) drawKeyframe() bool {
 		return false
 	}
 	if v.entry != 0 || v.hint != 0 || v.textView != 0 || v.buffer != 0 || v.vadj != 0 ||
-		v.web != nil || v.video != nil || v.native != nil || v.shader != nil || v.gpu != nil || v.fx != nil {
+		v.web != nil || v.video != nil || v.native != nil || v.shader != nil || v.gpu != nil || v.fx != nil ||
+		v.fxArea != 0 || len(v.parts) > 0 {
 		// Hosted GTK widgets, editors, GL areas and effects are allocated or
 		// rendered from the allocation, not drawn in the snapshot.
 		return false
@@ -426,6 +429,15 @@ func (v *view) drawKeyframe() bool {
 		// An outer shadow draws outside the view's box, as NSH refuses it.
 		return false
 	}
+	if s.Effects != nil {
+		for _, b := range s.Effects.Shadows {
+			if !b.Inset && b.Color&0xff != 0 {
+				// An outer box shadow draws outside the view's box, as NSH
+				// refuses it (view.rs uses_draw_extra).
+				return false
+			}
+		}
+	}
 	if v.props.PointerEvents != driver.PointerEventsNone && (len(v.children) > 0 || v.events != 0) {
 		// As NSH: with pointer events, the view's box and what it holds must
 		// stay where GTK places and picks them; a box-none view's children
@@ -435,11 +447,22 @@ func (v *view) drawKeyframe() bool {
 	return true
 }
 
-// placement returns the transform v's widget is allocated with in its
+// placement returns the matrix hit tests and accessibility use for v in its
 // parent: its frame's place less the parent's scroll offset ox, oy, the
 // parent's perspective, its keyframes, then its transform with a layout
 // animation's scale.
 func (v *view) placement(ox, oy float32) driver.Matrix3D {
+	return v.placementFor(ox, oy, true)
+}
+
+// placedMatrix returns the matrix the platform allocates and composes v with:
+// its placement without the keyframe while v draws it in its own snapshot
+// (keyframeDrawn), as NSH's transform() leaves out its extra transform.
+func (v *view) placedMatrix(ox, oy float32) driver.Matrix3D {
+	return v.placementFor(ox, oy, !v.keyframeDrawn)
+}
+
+func (v *view) placementFor(ox, oy float32, keyframe bool) driver.Matrix3D {
 	f := v.shownFrame()
 	at := driver.Point{X: f.Origin.X - driver.Points(ox), Y: f.Origin.Y - driver.Points(oy)}
 	m := driver.Translate3D(float64(at.X), float64(at.Y), 0)
@@ -448,8 +471,10 @@ func (v *view) placement(ox, oy float32) driver.Matrix3D {
 			m = m.Mul(driver.ChildPerspective(d, p.shownFrame().Size, at))
 		}
 	}
-	if k, ok := v.keyframe(); ok {
-		m = m.Mul(k.Matrix(f.Size))
+	if keyframe {
+		if k, ok := v.keyframe(); ok {
+			m = m.Mul(k.Matrix(f.Size))
+		}
 	}
 	vs := *v.shownStyle()
 	if ls := v.layoutScale(); ls != 1 {

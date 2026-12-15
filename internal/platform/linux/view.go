@@ -133,6 +133,10 @@ type view struct {
 	transition *transition
 	// keyframeStart is when the keyframe animation of style began.
 	keyframeStart time.Time
+	// keyframeDrawn is whether the view's keyframe is applied inside its own
+	// snapshot rather than in its placement (drawKeyframe), as of the last
+	// step: a change of it reallocates the parent once.
+	keyframeDrawn bool
 	scrolling     *scrollbar.OffsetAnimation
 	// wheeling is a mouse wheel's eased movement of a scroll view (wheelEase).
 	wheeling *scrollbar.OffsetAnimation

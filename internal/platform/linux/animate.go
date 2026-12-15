@@ -228,6 +228,41 @@ func frameTime(clock uintptr) time.Time {
 	return driver.DisplayTime(time.Duration(gdkFrameClockGetFrameTime(clock))*time.Microsecond, time.Duration(gGetMonotonicTime())*time.Microsecond)
 }
 
+// keyframeDrawAction is what GTK must do for a view's running keyframe.
+type keyframeDrawAction uint8
+
+const (
+	// keyframeRedraw draws v's widget alone: its keyframe stays in its snapshot.
+	keyframeRedraw keyframeDrawAction = iota
+	// keyframeReallocate allocates v's parent, as its placement takes or
+	// leaves the keyframe.
+	keyframeReallocate
+)
+
+// keyframeDraw applies v's running keyframe to its snapshot while running is
+// true and the view may draw it there (drawKeyframe), and reports what GTK
+// must do. When whether the view draws its keyframe changes, the parent is
+// allocated again once, as NSH's moved() does when uses_draw_extra changes
+// (nsh-platform-linux view.rs).
+func (w *window) keyframeDraw(v *view, running bool) keyframeDrawAction {
+	drawn := running && v.drawKeyframe()
+	flipped := v.setKeyframeDrawn(drawn)
+	if !drawn || flipped {
+		return keyframeReallocate
+	}
+	return keyframeRedraw
+}
+
+// setKeyframeDrawn records whether v draws its keyframe in its snapshot,
+// reporting whether that changed.
+func (v *view) setKeyframeDrawn(drawn bool) bool {
+	if v.keyframeDrawn == drawn {
+		return false
+	}
+	v.keyframeDrawn = drawn
+	return true
+}
+
 // step moves v's animations to now and reports whether one goes on.
 func (w *window) step(v *view, now time.Time) bool {
 	keep := false
@@ -259,14 +294,20 @@ func (w *window) step(v *view, now time.Time) bool {
 		}
 	}
 	if a := v.style.Animation; a.Active() && !w.motionReduced() {
-		if v.drawKeyframe() {
-			w.changed(v)
-		} else {
+		switch w.keyframeDraw(v, true) {
+		case keyframeReallocate:
 			w.moved(v)
+		default:
+			w.changed(v)
 		}
 		if _, running := a.At(now.Sub(v.keyframeStart)); running {
 			keep = true
 		}
+	} else if v.keyframeDrawn {
+		// The animation stopped or its style left it: v's placement takes the
+		// keyframe again, with one allocation of its parent.
+		v.keyframeDrawn = false
+		w.moved(v)
 	}
 	if m := v.wheeling; m != nil {
 		if v.scroll.Behavior.NoScroll {

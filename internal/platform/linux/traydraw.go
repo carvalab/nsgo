@@ -96,7 +96,7 @@ func (w *window) drawTray() {
 	snap := gtkSnapshotNew()
 	w.trayWalk = true
 	w.trayScale = float64(maxPH) / float64(size.Height)
-	w.walkView(root, root.placement(0, 0), snap)
+	w.walkView(root, root.placedMatrix(0, 0), snap)
 	w.trayWalk = false
 	w.trayScale = 0
 	node := gtkSnapshotFreeToNode(snap)
@@ -159,12 +159,12 @@ func (w *window) walkView(v *view, m driver.Matrix3D, snap uintptr) {
 // walkChild draws child v of parent where GTK would allocate it (place): less parent's scroll offset, and scaled by its zoom.
 func (w *window) walkChild(parent, v *view, snap uintptr) {
 	ox, oy := float32(math.Round(float64(parent.offset.X))), float32(math.Round(float64(parent.offset.Y)))
-	m := v.placement(ox, oy)
+	m := v.placedMatrix(ox, oy)
 	if parent.kind == driver.KindScroll && parent.zoomScale() != 1 {
 		z := parent.zoomScale()
 		m = driver.Translate3D(-float64(ox), -float64(oy), 0).
 			Mul(driver.Matrix3D{z, 0, 0, 0, 0, z, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}).
-			Mul(v.placement(0, 0))
+			Mul(v.placedMatrix(0, 0))
 	}
 	w.walkView(v, m, snap)
 }
