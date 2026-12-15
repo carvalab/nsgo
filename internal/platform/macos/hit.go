@@ -211,5 +211,11 @@ func (v *view) hostedNative(local apple.CGPoint) objc.ID {
 	if host == 0 {
 		return 0
 	}
-	return apple.MsgPointID(host, selHitTest, local)
+	// NSH's root_hit converts the point into the hosted view's holder (its
+	// superview) before asking it, as the holder may have moved on a reparent.
+	q := local
+	if holder := objc.ID(apple.Msg(host, selSuperview)); holder != 0 && v.native != 0 {
+		q = objc.Send[apple.CGPoint](v.native, sel("convertPoint:toView:"), local, holder)
+	}
+	return apple.MsgPointID(host, selHitTest, q)
 }
