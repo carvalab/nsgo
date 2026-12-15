@@ -44,6 +44,7 @@ var (
 	cbModifiers        uintptr
 	cbPinchTimeout     uintptr
 
+	cbCaretBlink      uintptr
 	cbEntryChanged    uintptr
 	cbEntryActivate   uintptr
 	cbEntryFocusEnter uintptr
@@ -168,6 +169,7 @@ func init() {
 	cbModifiers = newCallback(modifiersCallback)
 	cbPinchTimeout = newCallback(pinchTimeoutCallback)
 
+	cbCaretBlink = newCallback(caretBlinkCallback)
 	cbEntryChanged = newCallback(entryChangedCallback)
 	cbEntryActivate = newCallback(entryActivateCallback)
 	cbEntryFocusEnter = newCallback(entryFocusEnterCallback)

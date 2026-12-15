@@ -237,6 +237,8 @@ Every tick on macOS, iOS and watchOS passes the main goroutine through Go's sche
 
 Linux's clock ticks from the surface's `GdkFrameClock`, once a refresh, so each tick yields and, while any window's clock runs, an 8 ms timer does too (`yield.go`); either alone left about 2,400 wakeups a second. The benchmark's list and quotes went from about 4,100 and 4,500 wakeups a second to 1,000 and 1,100, and from 9.5% to 8.9% and 20.5% to 19.8% of a core (Hyprland, 60 Hz, 2026-11-13, when a 16 ms GLib timer ticked instead). Windows shows no such polling: no thread of the benchmark's list woke more than about 220 times a second, so its loop does not yield.
 
+GTK's caret blink ticks on the frame clock too, so a window with a focused text field painted every refresh and a key's answer waited for the next frame. Linux takes the blink over (`internal/platform/linux/caret.go`): it reads `gtk-cursor-blink`, `gtk-cursor-blink-time` and `gtk-cursor-blink-timeout` once, sets `gtk-cursor-blink` false for the whole process (hosted GTK text widgets lose GTK's blink with it, as under NSH) and blinks the editor's caret from two timers. Windows blinks its caret from `GetCaretBlinkTime`, and the web and Apple editors are drawn by their platforms, so no other backend's caret runs on its frame clock.
+
 Windows follows the compositor: a goroutine waits for each composition with `DwmFlush` and posts `wmTick`, one at a time, while something animates, and parks while nothing does. It sleeps a frame's 16 ms where `DwmFlush` fails, and ticks at most every 3 ms should it return at once. The time `DwmFlush` last returned is the app's frame time ([frames](animation.md#frames)).
 
 purego prices each foreign call by what its Go signature asks of reflection (Apple M1 Max):

@@ -202,6 +202,9 @@ func entryStyle(v *view) string {
 		caretCSS = "transparent"
 	}
 	fmt.Fprintf(&b, "%s { color: %s; caret-color: %s; }\n", all, cssColor(in.Style.Color), caretCSS)
+	// The caret's blink taken over from GTK (caret.go): the class hides the caret it draws.
+	off := name + "." + caretOffClass
+	fmt.Fprintf(&b, "%s, %s > text, %s * { caret-color: transparent; -gtk-secondary-caret-color: transparent; }\n", off, off, off)
 	if f.Family != "" {
 		fmt.Fprintf(&b, "%s { font-family: %s; }\n", all, gtkFamilies(f.Family))
 	}
@@ -510,6 +513,9 @@ func (w *window) dropEditor(v *view) {
 	if w.focus == v {
 		w.focus = nil
 	}
+	if w.caret.v == v {
+		w.stopCaretBlink()
+	}
 	v.preedit.Reset()
 	for k, e := range w.entries {
 		if e == v {
@@ -770,6 +776,7 @@ func (w *window) edited(v *view) {
 	if v.fs.Edited(text) {
 		v.preedit.Edited()
 	}
+	w.blinkCaret(v)
 	w.reportSelection(v)
 }
 
@@ -999,6 +1006,7 @@ func entryFocusEnterCallback(controller, data uintptr) {
 	w.setControlFocus(nil)
 	w.focus = v
 	w.keyMatcher.Reset()
+	w.blinkCaret(v)
 	if v.events.Has(driver.EventFocus) {
 		w.engine.Dispatch(driver.Event{Kind: driver.EventFocus, ID: v.id})
 	}
@@ -1015,6 +1023,7 @@ func entryFocusLeaveCallback(controller, data uintptr) {
 	}
 	w.focus = nil
 	w.keyMatcher.Reset()
+	w.stopCaretBlink()
 	w.finishPreedit(v)
 	if v.events.Has(driver.EventBlur) {
 		w.engine.Dispatch(driver.Event{Kind: driver.EventBlur, ID: v.id})

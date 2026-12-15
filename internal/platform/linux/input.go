@@ -848,6 +848,7 @@ func keyPressedCallback(controller uintptr, keyval, keycode, state uint32, data 
 	}
 	if keyval < gdkShiftL || keyval > gdkHyperR {
 		w.engine.InputModality(driver.ModalityKeyboard)
+		w.blinkCaret(w.focus)
 	}
 	if w.keyDown(keycode, keyval, state, repeat) {
 		// Alt released after a key it took does not toggle the menu bar.

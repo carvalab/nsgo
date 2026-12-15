@@ -299,6 +299,7 @@ type window struct {
 	backdropClock        uintptr
 	backdropClockHandler uint64
 	entries              map[uintptr]*view
+	caret                caretState
 	natives              map[uintptr]*view // by the objects of hosted widgets
 	appID                string
 	keys                 []driver.KeyBinding
@@ -1034,6 +1035,7 @@ func (w *window) stop() {
 		w.closing.Store(true)
 	}
 	w.cancelPinchTimeout()
+	w.stopCaretBlink()
 	w.closeText()
 	drainPangoWork(false)
 	w.clearMenuBar()
@@ -1411,6 +1413,7 @@ func (w *window) shutdown(forced bool) {
 	w.closePopups()
 	w.closing.Store(true)
 	w.cancelPinchTimeout()
+	w.stopCaretBlink()
 	if g := gpus.Load(); g != nil {
 		g.closeAll(w)
 	}
@@ -1543,6 +1546,7 @@ func (w *window) releaseSurface() {
 	w.clearDragOut()
 	w.stopMemoryPressure()
 	w.cancelPinchTimeout()
+	w.stopCaretBlink()
 	// The views still leaving are in w.layouts alone, and the tick that would bury them stopped with the surface.
 	for _, v := range w.layouts {
 		if v.dying {
