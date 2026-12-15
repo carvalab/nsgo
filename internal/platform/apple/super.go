@@ -23,6 +23,7 @@ var (
 	msgSendSuper2Stret uintptr
 	objectGetClass     uintptr
 	superPoint         func(super *objcSuper, cmd objc.SEL, x, y float64) objc.ID
+	superPointEvent    func(super *objcSuper, cmd objc.SEL, x, y float64, event objc.ID) objc.ID
 	selSubviews        = sel("subviews")
 )
 
@@ -44,6 +45,7 @@ func loadSuper() {
 		msgSendSuper2Stret = symbol(lib, "objc_msgSendSuper2_stret")
 	}
 	purego.RegisterFunc(&superPoint, send)
+	purego.RegisterFunc(&superPointEvent, send)
 	msgSendSuper2 = send
 }
 
@@ -128,6 +130,15 @@ func SendSuper[T any](self objc.ID, cmd objc.SEL, args ...any) T {
 func SendSuperPoint(self objc.ID, cmd objc.SEL, p CGPoint) objc.ID {
 	loadSuper()
 	return superPoint(&objcSuper{receiver: self, class: ownClass(self)}, cmd, p.X, p.Y)
+}
+
+// SendSuperPointEvent is SendSuperPoint for a method that takes a point and
+// one object, as UIKit's hitTest:withEvent: does. It sends both through one
+// function registered once, so a hit test does not work the arguments out
+// with reflection at every view.
+func SendSuperPointEvent(self objc.ID, cmd objc.SEL, p CGPoint, event objc.ID) objc.ID {
+	loadSuper()
+	return superPointEvent(&objcSuper{receiver: self, class: ownClass(self)}, cmd, p.X, p.Y, event)
 }
 
 // Super sends cmd to self's NSGo superclass, discarding the result.

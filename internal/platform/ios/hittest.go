@@ -67,7 +67,7 @@ func (v *view) syncHitTestClass() {
 // holder takes a hit empty of children as itself, not as the holder, so
 // returning nil lets UIKit continue to the holding view.
 func containerHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint, event objc.ID) objc.ID {
-	hit := apple.SendSuper[objc.ID](self, cmd, p, event)
+	hit := apple.SendSuperPointEvent(self, cmd, p, event)
 	if hit == self {
 		return 0
 	}
@@ -81,7 +81,7 @@ func containerHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint, event objc.ID
 func hitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint, event objc.ID) objc.ID {
 	v := views[self]
 	if v == nil || v.native != self {
-		return apple.SendSuper[objc.ID](self, cmd, p, event)
+		return apple.SendSuperPointEvent(self, cmd, p, event)
 	}
 	pe := v.viewProps().PointerEvents
 	if pe == driver.PointerEventsNone {
@@ -144,11 +144,7 @@ func hitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint, event objc.ID) objc.ID
 		}
 		return self
 	}
-	hit := apple.SendSuper[objc.ID](self, cmd, p, event)
-	if hit != 0 && hit != self && hit == v.container {
-		// The holder of v's children, hit where no child is, is v itself; an input's editor, also v's, takes its own clicks.
-		hit = self
-	}
+	hit := apple.SendSuperPointEvent(self, cmd, p, event)
 	backdropHit := v.isBackdropHit(hit)
 	switch {
 	case !own && !children:
