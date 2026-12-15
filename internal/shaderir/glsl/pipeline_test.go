@@ -1,6 +1,7 @@
 package glsl_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -67,10 +68,10 @@ fn cs_main(@builtin(local_invocation_index) lidx: u32) {
 				t.Fatalf("kernel does not zero workgroup memory behind memoryBarrierShared() + barrier() before its body:\n%s", body)
 			}
 			for _, want := range []string{
-				"for (uint __wi = gl_LocalInvocationIndex; __wi < 3u; __wi += 8u)",
-				"W1[__wi] = 0.0;",
-				"for (uint __wi = gl_LocalInvocationIndex; __wi < 8u; __wi += 8u)",
-				"W3[__wi] = false;",
+				"for (uint nsgo_wi = gl_LocalInvocationIndex; nsgo_wi < 3u; nsgo_wi += 8u)",
+				"W1[nsgo_wi] = 0.0;",
+				"for (uint nsgo_wi = gl_LocalInvocationIndex; nsgo_wi < 8u; nsgo_wi += 8u)",
+				"W3[nsgo_wi] = false;",
 				"if (gl_LocalInvocationIndex == 0u)",
 				"W0 = 0u;",
 				"W2 = false;",
@@ -111,5 +112,59 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 	}
 	if len(out.StorageImages) != 1 || out.StorageImages[0].Access != shaderir.StorageAccessWrite || out.StorageImages[0].Slot != 0 {
 		t.Fatalf("StorageImages = %+v, want 1 write-only image at slot 0", out.StorageImages)
+	}
+}
+
+// TestCompilePipelineNoReservedDoubleUnderscoreNames verifies that generated
+// identifiers never contain "__", which GLSL reserves for the implementation
+// (NVIDIA rejects them with error C7528).
+func TestCompilePipelineNoReservedDoubleUnderscoreNames(t *testing.T) {
+	const workgroupSrc = `
+var<workgroup> partial: array<u32, 256>;
+var<workgroup> pad: array<bool, 8>;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(8)
+fn cs_main(@builtin(local_invocation_index) lidx: u32) {
+	var local: array<f32, 20>;
+	local[0] = 0.0;
+	partial[lidx % 256u] = 1u;
+	out[lidx] = partial[lidx % 256u] + u32(local[0]);
+}
+`
+	const casSrc = `
+@group(0) @binding(0) var<storage, read_write> ua: array<atomic<u32>>;
+@group(0) @binding(1) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(1)
+fn run() {
+	let cas = atomicCompareExchangeWeak(&ua[0], 12u, 99u);
+	out[0] = cas.old_value;
+	if (cas.exchanged) { out[1] = 1u; } else { out[1] = 0u; }
+}
+`
+	ident := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{"workgroup-and-local-arrays", workgroupSrc},
+		{"atomic-compare-exchange", casSrc},
+	} {
+		prog, err := wgsl.CompilePipeline(tc.src)
+		if err != nil {
+			t.Fatalf("%s: wgsl.CompilePipeline: %v", tc.name, err)
+		}
+		for _, ver := range []glsl.GLSLVersion{glsl.GLSLVersion430, glsl.GLSLVersionES310} {
+			out, err := glsl.CompilePipeline(prog.IR, ver)
+			if err != nil {
+				t.Fatalf("%s (version %d): glsl.CompilePipeline: %v", tc.name, ver, err)
+			}
+			for _, src := range []string{out.VertexSource, out.FragmentSource, out.ComputeSource} {
+				for _, id := range ident.FindAllString(src, -1) {
+					if strings.Contains(id, "__") {
+						t.Errorf("%s (version %d): emitted GLSL identifier %q contains reserved '__':\n%s", tc.name, ver, id, src)
+					}
+				}
+			}
+		}
 	}
 }

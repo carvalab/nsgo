@@ -572,7 +572,7 @@ func (w *pipeWriter) emitInitTarget(indent, target string, t shaderir.Type, dept
 			return nil
 		}
 		if t.Length > 16 {
-			idxVar := fmt.Sprintf("__i%d", depth)
+			idxVar := fmt.Sprintf("nsgo_i%d", depth)
 			lines := []string{fmt.Sprintf("%sfor (int %s = 0; %s < %d; %s++) {", indent, idxVar, idxVar, t.Length, idxVar)}
 			lines = append(lines, w.emitInitTarget(indent+"\t", fmt.Sprintf("%s[%s]", target, idxVar), t.Sub[0], depth+1)...)
 			lines = append(lines, indent+"}")
@@ -714,8 +714,8 @@ func (w *pipeWriter) zeroWorkgroups() []string {
 	for i, wt := range w.p.Workgroups {
 		name := fmt.Sprintf("W%d", i)
 		if wt.Main == shaderir.Array && wt.Length > 0 && len(wt.Sub) > 0 {
-			lines = append(lines, fmt.Sprintf("\tfor (uint __wi = gl_LocalInvocationIndex; __wi < %du; __wi += %du) {", wt.Length, threads))
-			lines = append(lines, w.emitInitTarget("\t\t", fmt.Sprintf("%s[__wi]", name), wt.Sub[0], 0)...)
+			lines = append(lines, fmt.Sprintf("\tfor (uint nsgo_wi = gl_LocalInvocationIndex; nsgo_wi < %du; nsgo_wi += %du) {", wt.Length, threads))
+			lines = append(lines, w.emitInitTarget("\t\t", fmt.Sprintf("%s[nsgo_wi]", name), wt.Sub[0], 0)...)
 			lines = append(lines, "\t}")
 			continue
 		}
@@ -869,9 +869,9 @@ func (w *pipeWriter) emitBlock(top, b *shaderir.Block, level int, stage string, 
 				resName := w.typeStr(shaderir.AtomicCompareExchangeResultType(scalar))
 				lines = append(lines,
 					indent+"{",
-					fmt.Sprintf("%s\t%s __cmp = %s;", indent, scalarStr, w.emitExpr(call.Exprs[2], stage)),
-					fmt.Sprintf("%s\t%s __orig = atomicCompSwap(%s, __cmp, %s);", indent, scalarStr, w.emitExpr(call.Exprs[1], stage), w.emitExpr(call.Exprs[3], stage)),
-					fmt.Sprintf("%s\t%s = %s(__orig, __orig == __cmp);", indent, w.emitExpr(s.Exprs[0], stage), resName),
+					fmt.Sprintf("%s\t%s nsgo_cmp = %s;", indent, scalarStr, w.emitExpr(call.Exprs[2], stage)),
+					fmt.Sprintf("%s\t%s nsgo_orig = atomicCompSwap(%s, nsgo_cmp, %s);", indent, scalarStr, w.emitExpr(call.Exprs[1], stage), w.emitExpr(call.Exprs[3], stage)),
+					fmt.Sprintf("%s\t%s = %s(nsgo_orig, nsgo_orig == nsgo_cmp);", indent, w.emitExpr(s.Exprs[0], stage), resName),
 					indent+"}",
 				)
 				break
