@@ -367,7 +367,7 @@ type elementPlaceholder struct {
 }
 
 func (p *elementPlaceholder) materializeRow(t *Tree) {
-	if p.asked || p.node.deleted {
+	if p.asked || p.node.deleted || p.node.parent == nil {
 		return
 	}
 	p.asked = true
@@ -393,16 +393,23 @@ func (t *Tree) flushPlaceholderAsks() {
 	if len(tasks) == 0 {
 		return
 	}
-	t.placeholderAsks = tasks[:0]
+	t.placeholderAsks = nil
 	t.root.Batch(func() {
 		for _, p := range tasks {
-			if p.node.deleted || p.node.parent == nil || p.ask == nil {
+			if p.node.deleted || p.ask == nil {
+				continue
+			}
+			if p.node.parent == nil {
+				p.asked = false
 				continue
 			}
 			p.ask()
 		}
 	})
 	clear(tasks)
+	if t.placeholderAsks == nil {
+		t.placeholderAsks = tasks[:0]
+	}
 }
 
 // newPlaceholderRow makes the view standing in for one row of a lazy Each
@@ -520,7 +527,7 @@ func (e *each[T, K]) mount(t *Tree, region *node, owner *Scope) {
 				} else {
 					dup := exists // already claimed in this generation
 					r = &eachRow[T, K]{gen: gen}
-					if st != nil && i >= eachEagerRows {
+					if st != nil && !t.views.off && i >= eachEagerRows {
 						r.st, r.pending, r.at = st, it, i
 						r.node = t.newPlaceholderRow(region, owner, st.est, r)
 					} else {

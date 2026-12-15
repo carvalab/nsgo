@@ -236,13 +236,16 @@ func TestBoxNoneSwitchRemakesWidget(t *testing.T) {
 					}
 					return core.Style{Position: core.Absolute, Left: driver.Pt(0), Top: driver.Pt(0),
 						Width: driver.Pt(360), Height: driver.Pt(200), PointerEvents: pe}
+				}, Children: []core.Node{
+					core.View{TestID: "badge", Style: core.Style{Position: core.Absolute, Left: driver.Pt(280), Top: driver.Pt(140),
+						Width: driver.Pt(40), Height: driver.Pt(30), Background: driver.RGB(0x444444)}},
 				}},
 			},
 		}
 	}
 	w := startTestWindow(t, app, Options{Title: title + "|true", Width: 360, Height: 200})
 	waitForTitle(t, w, title+"|true")
-	var field, layer *view
+	var field, layer, badge *view
 	pickField := func() (picked uintptr, through bool) {
 		w.onLoop(t, func() {
 			if b, ok := w.surfaceBounds(field); ok {
@@ -257,6 +260,15 @@ func TestBoxNoneSwitchRemakesWidget(t *testing.T) {
 		})
 		return picked, through
 	}
+	pickBadge := func() uintptr {
+		var picked uintptr
+		w.onLoop(t, func() {
+			if b, ok := w.surfaceBounds(badge); ok {
+				picked = gtkWidgetPick(w.surface, float64(b.Origin.X+b.Size.Width/2), float64(b.Origin.Y+b.Size.Height/2), gtkPickDefault)
+			}
+		})
+		return picked
+	}
 	waitFor := func(what string, cond func() bool) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
@@ -269,7 +281,7 @@ func TestBoxNoneSwitchRemakesWidget(t *testing.T) {
 	}
 	waitFor("initial layout", func() bool {
 		w.onLoop(t, func() {
-			field, layer = nil, nil
+			field, layer, badge = nil, nil, nil
 			for _, v := range w.views {
 				if v != nil && v.props.TestID == "field" {
 					field = v
@@ -277,24 +289,27 @@ func TestBoxNoneSwitchRemakesWidget(t *testing.T) {
 				if v != nil && v.props.TestID == "layer" {
 					layer = v
 				}
+				if v != nil && v.props.TestID == "badge" {
+					badge = v
+				}
 			}
 		})
-		return field != nil && layer != nil && field.entry != 0 && field.allocated && layer.allocated && gtkWidgetGetMapped(w.surface) != 0
+		return field != nil && layer != nil && badge != nil && field.entry != 0 && field.allocated && layer.allocated && badge.allocated && gtkWidgetGetMapped(w.surface) != 0
 	})
 	waitFor("box-none pick through", func() bool {
 		_, through := pickField()
-		return through
+		return through && pickBadge() == badge.widget
 	})
 	scope.Post(func() { boxnone.Set(false) })
 	waitForTitle(t, w, title+"|false")
 	waitFor("auto layer takes pick", func() bool {
 		picked, _ := pickField()
-		return picked == layer.widget
+		return picked == layer.widget && pickBadge() == badge.widget
 	})
 	scope.Post(func() { boxnone.Set(true) })
 	waitForTitle(t, w, title+"|true")
 	waitFor("box-none pick through again", func() bool {
 		_, through := pickField()
-		return through
+		return through && pickBadge() == badge.widget
 	})
 }

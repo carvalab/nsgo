@@ -142,7 +142,7 @@ type view struct {
 	// layout is a running layout animation: the frame moving, the view
 	// appearing or leaving.
 	layout *layoutAnim
-	// scrollContent is an internal NsgoView child of a KindScroll's widget
+	// scrollContent is an internal NsgoPassView child of a KindScroll's widget
 	// holding its non-sticky direct children so offset-only scrolls translate
 	// one container widget and reuse its cached GskRenderNode instead of
 	// re-allocating and re-snapshotting every direct child.

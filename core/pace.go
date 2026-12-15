@@ -85,14 +85,14 @@ func (t *Tree) SetViewPacing(on bool) {
 			t.makeNow(n)
 		}
 		for _, n := range t.nodes {
-			if n == nil || n.deleted {
+			if n == nil || n.deleted || t.detached(n) {
 				continue
 			}
 			if ph := n.placeholderRow(); ph != nil {
 				ph.materializeRow(t)
 				continue
 			}
-			if !n.created && (n.hidden || n.pace == paceCulled) && !t.detached(n) {
+			if !n.created && (n.hidden || n.pace == paceCulled) {
 				t.makeNow(n)
 			}
 		}
@@ -128,10 +128,19 @@ func (t *Tree) deferHidden(n *node) bool {
 // wouldHoldView is the read-only mirror of holdView for pre-emit batching,
 // using a simulated view-creation count made without mutating Tree.waiting.
 func (t *Tree) wouldHoldView(p, c *node, made int) bool {
+	if c.placeholderRow() != nil {
+		return true
+	}
 	if t.deferHidden(c) {
 		return true
 	}
-	if t.views.off || c.pace == paceNow || !t.views.all && made < paceAfter || neverPaced(t, c) || !pacesIn(p) {
+	if t.views.off || c.pace == paceNow || neverPaced(t, c) || !pacesIn(p) {
+		return false
+	}
+	if t.cullScope(p) != nil && sightWithin(c, cullOverscan) > 0 {
+		return true
+	}
+	if !t.views.all && made < paceAfter {
 		return false
 	}
 	return true
@@ -277,6 +286,7 @@ func (t *Tree) keepView(n *node) bool {
 	return neverPaced(t, n) || n.hidden || n.accessory != nil || n.pip != nil ||
 		n.input != nil || n.text != nil && n.text.attachments > 0 ||
 		n.web != nil || n.video != nil || n.native != nil || n.screen != nil ||
+		n.bound != nil ||
 		n.props.SelectionArea || n.props.Selectable == SelectableOn ||
 		n == t.focus || n.states&stateFocusWithin != 0
 }

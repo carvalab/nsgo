@@ -387,6 +387,7 @@ func (t *Tree) commitRound() {
 		t.fastTextsOverflow = true
 	}
 	if !t.fastTextsOverflow && !t.fullRound && !t.remounting && !t.checking &&
+		!t.cullDirty && len(t.placeholderAsks) == 0 &&
 		len(t.fastTexts) > 0 && len(t.stacks) == 0 && len(t.canvases) == 0 &&
 		len(t.deleted) == 0 && len(t.commands) == 0 && len(t.classParents) == 0 &&
 		len(t.peerParents) == 0 && len(t.anchoredScrolls) == 0 &&
@@ -484,13 +485,13 @@ func (t *Tree) commitRound() {
 	t.batchLayoutTexts(t.view)
 	t.emit(t.view)
 	t.syncPaced()
+	t.emitMoves()
 	t.syncCulled()
 	for _, n := range t.transits {
 		n.transit = false
 	}
 	clear(t.transits)
 	t.transits = t.transits[:0]
-	t.emitMoves()
 	t.emitAnimation()
 	if t.keysChanged {
 		t.keysChanged = false

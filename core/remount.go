@@ -32,6 +32,11 @@ func (t *Tree) Remount() {
 			sc.Issue(true, false, sc.Offset)
 		}
 		t.forgetNativeParts(n)
+		if n.bound != nil {
+			b := *n.bound
+			n.nodeExtra.bound = nil
+			t.rebind(n, b)
+		}
 	}
 	clear(t.waiting)
 	t.waiting = t.waiting[:0]
@@ -70,10 +75,5 @@ func (t *Tree) forgetNativeParts(n *node) {
 	}
 	if n.anim != nil {
 		n.anim.sent = [driver.PropCount]uint32{}
-	}
-	if n.bound != nil {
-		b := *n.bound
-		n.nodeExtra.bound = nil
-		t.rebind(n, b)
 	}
 }

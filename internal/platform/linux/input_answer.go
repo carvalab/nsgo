@@ -65,19 +65,27 @@ func (w *window) noteInput(event uintptr) {
 	w.answer.given = true
 	bindInputAnswer()
 	var clock uintptr
-	if event != 0 {
+	if w.surface != 0 && gtkWidgetGetFrameClock != nil {
+		clock = gtkWidgetGetFrameClock(w.surface)
+	}
+	if clock == 0 && event != 0 {
 		if surface := answerEventSurface(event); surface != 0 {
 			clock = answerSurfaceClock(surface)
 		}
 	}
-	if clock == 0 && w.surface != 0 && gtkWidgetGetFrameClock != nil {
-		clock = gtkWidgetGetFrameClock(w.surface)
-	}
 	if clock == 0 || clock == w.answer.clock {
 		return
 	}
-	if w.answer.clock != 0 && w.answer.handler != 0 {
-		gSignalHandlerDisconnect(w.answer.clock, w.answer.handler)
+	if w.answer.clock != 0 {
+		if w.answer.handler != 0 {
+			gSignalHandlerDisconnect(w.answer.clock, w.answer.handler)
+		}
+		if gObjectUnref != nil {
+			gObjectUnref(w.answer.clock)
+		}
+	}
+	if gObjectRef != nil {
+		clock = gObjectRef(clock)
 	}
 	w.answer.clock = clock
 	w.answer.handler = gSignalConnect(clock, "before-paint", cbInputBeforePaint, w.handle)
@@ -94,8 +102,13 @@ func (w *window) noteInputController(controller uintptr) {
 // detachInputAnswer disconnects the before-paint handler when the surface
 // or its window goes.
 func (w *window) detachInputAnswer() {
-	if w.answer.clock != 0 && w.answer.handler != 0 {
-		gSignalHandlerDisconnect(w.answer.clock, w.answer.handler)
+	if w.answer.clock != 0 {
+		if w.answer.handler != 0 {
+			gSignalHandlerDisconnect(w.answer.clock, w.answer.handler)
+		}
+		if gObjectUnref != nil {
+			gObjectUnref(w.answer.clock)
+		}
 	}
 	w.answer = inputAnswer{}
 }
@@ -113,7 +126,7 @@ func inputBeforePaintCallback(clock, data uintptr) {
 // this frame paints them. An engine that takes longer (a slow handler) is
 // not waited for, nor again until it has answered.
 func (w *window) answerBeforePaint(clock uintptr) {
-	if !w.answer.given {
+	if !w.answer.given || w.applying {
 		return
 	}
 	w.answer.given = false

@@ -326,6 +326,10 @@ func (w *window) setViewPass(v *view, pass bool) {
 	if v == nil || v.widget == 0 || v.passWidget == pass {
 		return
 	}
+	var savedFocus uintptr
+	if w.win != 0 || w.surface != 0 {
+		savedFocus = w.focusedWidgetIn(v)
+	}
 	old := v.widget
 	parent := gtkWidgetGetParent(old)
 	nw := w.newViewWidget(v, pass)
@@ -333,10 +337,13 @@ func (w *window) setViewPass(v *view, pass bool) {
 		gtkWidgetInsertBefore(nw, parent, old)
 	}
 	for c := gtkWidgetGetFirstChild(old); c != 0; c = gtkWidgetGetFirstChild(old) {
+		gObjectRef(c)
+		gtkWidgetUnparent(c)
 		gtkWidgetInsertBefore(c, nw, 0)
+		gObjectUnref(c)
 	}
+	gtkWidgetSetChildVisible(nw, boolInt(!v.style.Hidden))
 	if parent != 0 {
-		gtkWidgetSetChildVisible(nw, boolInt(!v.style.Hidden))
 		w.unparentWidget(old)
 	}
 	forgetWidget(old)
@@ -344,6 +351,9 @@ func (w *window) setViewPass(v *view, pass bool) {
 	v.widget = nw
 	v.allocated = false
 	v.allocNeeded = true
+	if v.scrollContent != 0 {
+		v.scrollContentAllocNeeded = true
+	}
 	// Reapply what the old widget carried: accessibility, cursor and focus.
 	v.access = accessState{}
 	if v.props.LabelledBy != nil {
@@ -355,9 +365,12 @@ func (w *window) setViewPass(v *view, pass bool) {
 	w.syncFocusable(nil)
 	if w.focus == v && v.entry != 0 {
 		w.focusEntry(v)
+	} else if savedFocus != 0 && savedFocus != old {
+		w.restoreFocusWidget(savedFocus)
 	}
 	gtkWidgetQueueDraw(nw)
 }
+
 // dropWidget takes v's widget out of the tree and releases it.
 func (w *window) dropWidget(v *view) {
 	w.dropScrollContent(v)

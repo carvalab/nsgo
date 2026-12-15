@@ -150,3 +150,77 @@ func TestReleasedPlaceholderElementIsNeverAsked(t *testing.T) {
 		t.Fatal("placeholder 0 did not build its row")
 	}
 }
+
+func TestDetachedPlaceholderStillAsksAfterSetViewPacingOff(t *testing.T) {
+	var parent, detached *Element
+	asked := 0
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		root := NewElement(cx, View{Style: Style{Width: Pct(100), Height: Pt(300)}})
+		sc := NewElement(cx, Scroll{TestID: "scroll", Style: Style{Width: Pct(100), Height: Pt(300)}})
+		parent = NewElement(cx, nil)
+		sc.Insert(parent, nil)
+		root.Insert(sc, nil)
+		detached = NewPlaceholder(cx, func() {
+			asked++
+			row := NewElement(cx, View{TestID: "late row", Style: Style{Height: Pt(30), FlexShrink: NoShrink}})
+			parent.Insert(row, detached)
+			detached.Release()
+		})
+		return root
+	})
+	h.commit()
+	// Turning pacing off while the placeholder is still detached must not
+	// mark it asked before it enters the tree.
+	h.tree.SetViewPacing(false)
+	h.commit()
+	if asked != 0 {
+		t.Fatalf("detached placeholder asked %d times before insertion, want 0", asked)
+	}
+	parent.Insert(detached, nil)
+	h.commit()
+	if asked != 1 {
+		t.Fatalf("placeholder asked %d times after insertion, want 1", asked)
+	}
+	if !h.has("late row") || !h.find("late row").created {
+		t.Fatal("inserted placeholder did not materialize its row")
+	}
+}
+
+func TestReentrantPlaceholderAskDoesNotCorruptQueue(t *testing.T) {
+	asked := map[int]int{}
+	var hostRef *Tree
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		root := NewElement(cx, View{Style: Style{Width: Pct(100), Height: Pt(300)}})
+		sc := NewElement(cx, Scroll{TestID: "scroll", Style: Style{Width: Pct(100), Height: Pt(300)}})
+		parent := NewElement(cx, nil)
+		sc.Insert(parent, nil)
+		root.Insert(sc, nil)
+		for i := range 60 {
+			id := i
+			var ph *Element
+			ph = NewPlaceholder(cx, func() {
+				asked[id]++
+				if id == 0 && hostRef != nil {
+					// Re-entrantly disable pacing while flushing placeholder asks.
+					hostRef.SetViewPacing(false)
+				}
+				row := NewElement(cx, View{TestID: "row " + strconv.Itoa(id), Style: Style{Height: Pt(30), FlexShrink: NoShrink}})
+				parent.Insert(row, ph)
+				ph.Release()
+			})
+			parent.Insert(ph, nil)
+		}
+		return root
+	})
+	hostRef = h.tree
+	h.commit()
+	h.paced()
+	for i := range 60 {
+		if asked[i] != 1 {
+			t.Fatalf("placeholder %d asked %d times, want 1", i, asked[i])
+		}
+		if !h.has("row " + strconv.Itoa(i)) {
+			t.Fatalf("row %d was not built", i)
+		}
+	}
+}

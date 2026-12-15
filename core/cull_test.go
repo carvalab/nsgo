@@ -280,3 +280,112 @@ func TestScrollJumpToEndPromotesRowsWithoutAnotherChange(t *testing.T) {
 		t.Fatal("row 0 far out of sight was not released")
 	}
 }
+
+func TestScrollCullRunsWhenPlainTextUpdatesInSameCommit(t *testing.T) {
+	var ticker *Signal[string]
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		ticker = NewSignal(cx, "tick 0")
+		rows := make([]Node, 200)
+		for i := range rows {
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		return View{Style: Style{Height: Pt(300)}, Children: []Node{
+			Text{TestID: "ticker", ContentFunc: ticker.Get},
+			Scroll{TestID: "scroll", Style: Style{Height: Pt(270)}, Children: rows},
+		}}
+	})
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	// Scroll and update a plain text node in the same commit: the fast-text
+	// path must not bypass syncCulled.
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: scroll.id, Point: Point{Y: 3000}})
+	ticker.Set("tick 1")
+	h.commit()
+	for h.tree.Pacing() {
+		h.frame()
+		h.commit()
+	}
+	if !h.find("row 100").created {
+		t.Fatal("row 100 was not made when a plain text updated in the same commit as the scroll")
+	}
+	if h.find("row 0").created {
+		t.Fatal("row 0 far above the viewport was not released")
+	}
+}
+
+func TestScrollCullEmitsMovesBeforeReleasingReorderedRows(t *testing.T) {
+	var reversed *Signal[bool]
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		reversed = NewSignal(cx, false)
+		return Scroll{TestID: "scroll", Style: Style{Height: Pt(300)}, Children: []Node{
+			Each(func() []int {
+				n := 200
+				out := make([]int, n)
+				for i := range n {
+					if reversed.Get() {
+						out[i] = n - 1 - i
+					} else {
+						out[i] = i
+					}
+				}
+				return out
+			}, func(i int) int { return i }, func(cx *Scope, item func() int, _ func() int) Node {
+				id := strconv.Itoa(item())
+				return View{TestID: "row " + id, Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+			}),
+		}}
+	})
+	h.commit()
+	h.paced()
+	// Reversing moves created top rows (0..19) far below the viewport while
+	// reordering children in the same commit.
+	reversed.Set(true)
+	b := h.commit()
+	removed := map[NodeID]bool{}
+	for _, it := range b.Items {
+		switch it.Kind {
+		case driver.ItemRemove, driver.ItemDelete:
+			removed[it.ID] = true
+		case driver.ItemInsert:
+			if removed[it.ID] {
+				t.Fatalf("ItemInsert emitted for view %d after it was removed/deleted in the same batch", it.ID)
+			}
+			if it.Before != 0 && removed[it.Before] {
+				t.Fatalf("ItemInsert referenced removed/deleted sibling %d in Before", it.Before)
+			}
+		}
+	}
+	h.paced()
+	if !h.find("row 199").created {
+		t.Fatal("row 199 at the top after reversing was not made")
+	}
+	if h.find("row 0").created {
+		t.Fatal("row 0 moved far below the viewport was not released")
+	}
+}
+
+func TestScrollCullingKeepsBoundAnimatedViews(t *testing.T) {
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		panX := NewAnimatedValue(cx, 0)
+		rows := make([]Node, 200)
+		for i := range rows {
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		rows[0] = View{TestID: "row 0", Style: Style{Height: Pt(30), FlexShrink: NoShrink}, PanValues: AnimatedXY{X: panX}}
+		return Scroll{TestID: "scroll", Style: Style{Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	b := scrollTo(t, h, scroll.id, 3000)
+	if !h.find("row 0").created {
+		t.Fatal("a view bound to an animated gesture value was released far from the viewport")
+	}
+	row0 := h.find("row 0").id
+	for _, it := range b.Items {
+		if it.Kind == driver.ItemDelete && it.ID == row0 {
+			t.Fatal("scrolling far past a pan-bound view deleted its native view")
+		}
+	}
+}
