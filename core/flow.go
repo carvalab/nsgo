@@ -163,8 +163,9 @@ const (
 )
 
 // rowPlaceholder is an unbuilt row of a lazy Each in a culling scroll
-// view: one placeholder view, sized by an estimate, in the row's place
-// until the row comes near the viewport and is built.
+// view: one placeholder node, of view kind with no native view, sized by an
+// estimate, in the row's place until the row comes near the viewport and is
+// built.
 type rowPlaceholder interface {
 	materializeRow(t *Tree)
 }
@@ -183,7 +184,7 @@ type eachRow[T any, K comparable] struct {
 	scope *Scope
 	item  *Signal[T]
 	index *Signal[int]
-	node  *node // the row's region, or its placeholder view while unbuilt
+	node  *node // the row's region, or its placeholder node while unbuilt
 	gen   uint64
 	// st, pending and at hold a lazy row not built yet; st is nil once built.
 	st      *eachState[T, K]
@@ -412,9 +413,10 @@ func (t *Tree) flushPlaceholderAsks() {
 	}
 }
 
-// newPlaceholderRow makes the view standing in for one row of a lazy Each
-// until the row is built: one view, the height of the estimate, with no
-// bindings of its own.
+// newPlaceholderRow makes the node standing in for one row of a lazy Each
+// until the row is built: one node of view kind, the height of the estimate,
+// with no bindings of its own. It sends no native view: holdView holds it
+// (pace.go) and materializes the row in its place.
 func (t *Tree) newPlaceholderRow(parent *node, owner *Scope, h Points, ph rowPlaceholder) *node {
 	n := t.newNode(driver.KindView, parent, owner)
 	n.setBase(t, &Style{Height: Pt(h), FlexShrink: NoShrink})
