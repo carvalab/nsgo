@@ -374,47 +374,62 @@ func (v *view) keyframe() (driver.Keyframe, bool) {
 // drawKeyframe reports whether v's running keyframe animation is applied
 // inside v's own snapshot instead of its parent's allocation, as NSH's
 // draw-time extra transform is (uses_draw_extra, nsh-platform-linux
-// view.rs): only a leaf plain view with no events, hosted widget, native,
-// shadow, effect or clip, whose animation is its only transform, queues
-// just its own draw. Its parent is then not laid out each frame: a GTK
-// layout of the window makes GTK request a motion event for the window
+// view.rs): its keyframe is its only transform and it hosts nothing, so it
+// queues just its own draw. Its parent is then not laid out each frame: a
+// GTK layout of the window makes GTK request a motion event for the window
 // (gtk_window_native_layout, gtk/gtkwindow.c), which the platform answers
-// with an engine pass for a pointer that did not move.
+// with an engine pass for a pointer that did not move. Hit testing is
+// unchanged: it follows v's placement, keyframe included.
 func (v *view) drawKeyframe() bool {
-	if v.widget == 0 || v.kind != driver.KindView || !v.style.Animation.Active() {
+	if v.widget == 0 || !v.style.Animation.Active() {
 		return false
 	}
-	if len(v.children) > 0 || v.events != 0 || v.transition != nil {
+	if v.transition != nil {
+		// A running transition's style is in the allocation's matrix.
 		return false
 	}
-	if v.entry != 0 || v.hint != 0 || v.textView != 0 || v.buffer != 0 || v.vadj != 0 {
-		return false
-	}
-	if v.web != nil || v.video != nil || v.native != nil || v.shader != nil || v.gpu != nil || v.fx != nil {
+	if v.entry != 0 || v.hint != 0 || v.textView != 0 || v.buffer != 0 || v.vadj != 0 ||
+		v.web != nil || v.video != nil || v.native != nil || v.shader != nil || v.gpu != nil || v.fx != nil {
+		// Hosted GTK widgets, editors, GL areas and effects are allocated or
+		// rendered from the allocation, not drawn in the snapshot.
 		return false
 	}
 	if v.animated != nil && v.animated.Set&driver.AnimatedTransformMask != 0 {
+		// An animated transform stays in the allocation, as NSH keeps it.
 		return false
 	}
 	if l := v.layout; l != nil && l.fade != nil && l.fade.Property == driver.LayoutScale {
+		// A layout animation's scale is in the allocation's matrix.
 		return false
 	}
 	if p := v.parent; p != nil {
 		if p.style.ChildPerspective > 0 || p.transition != nil && p.transition.shown.ChildPerspective > 0 {
+			// The parent's perspective is in the allocation's matrix.
 			return false
 		}
 		if p.kind == driver.KindScroll && p.zoomScale() != 1 {
+			// The scroll view's zoom is in the allocation's matrix.
 			return false
 		}
 	}
 	s := &v.style
-	if s.Transform != (driver.Transform{}) || s.BackfaceHidden || s.Clip || s.ContinuousCorners || s.Effects != nil {
+	if s.Transform != (driver.Transform{}) {
+		// A style transform stays in the allocation, as NSH keeps it.
+		return false
+	}
+	if s.ContinuousCorners {
+		// A continuous-corner path is not built for a draw-time transform,
+		// as NSH refuses it.
 		return false
 	}
 	if s.ShadowColor&0xff != 0 && (s.ShadowRadius > 0 || s.ShadowOffset != driver.Point{}) {
+		// An outer shadow draws outside the view's box, as NSH refuses it.
 		return false
 	}
-	if s.BlendMode != driver.BlendNormal || s.Opacity < 1 {
+	if v.props.PointerEvents != driver.PointerEventsNone && (len(v.children) > 0 || v.events != 0) {
+		// As NSH: with pointer events, the view's box and what it holds must
+		// stay where GTK places and picks them; a box-none view's children
+		// and events are hit-tested by placement, which draws here.
 		return false
 	}
 	return true
