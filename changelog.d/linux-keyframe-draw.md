@@ -1,3 +1,3 @@
 ### Fixed
 
-- Draw a view's running keyframe animation in its own snapshot on Linux instead of laying its parent out every frame, where GTK then sent a motion event for the whole window at each refresh and NSGo waited for the engine for a pointer that did not move (#TBD by @carvalab).
+- On Linux, a running keyframe animation no longer lays its parent out every frame, which made GTK send a motion event at each refresh and cost CPU while the pointer was still (#TBD by @carvalab).
