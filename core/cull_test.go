@@ -389,3 +389,31 @@ func TestScrollCullingKeepsBoundAnimatedViews(t *testing.T) {
 		}
 	}
 }
+
+// TestQuarterViewportScrollStepsNeverShowABlankRow scrolls in steps of a
+// quarter viewport for ten viewports: after each step every row that
+// intersects the viewport is made.
+func TestQuarterViewportScrollStepsNeverShowABlankRow(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	rows := make([]*node, 1000)
+	for i := range rows {
+		rows[i] = h.find("row " + strconv.Itoa(i))
+	}
+	step := Points(75) // a quarter of the 300-point viewport
+	for i := 1; i <= 40; i++ {
+		y := step * Points(i)
+		scrollTo(t, h, scroll.id, y)
+		for j, row := range rows {
+			top, bottom := row.frame.Origin.Y, row.frame.Origin.Y+row.frame.Size.Height
+			if bottom <= y || top >= y+300 {
+				continue
+			}
+			if !row.created {
+				t.Fatalf("step %d at %v: row %d shows in the viewport but is not made", i, y, j)
+			}
+		}
+	}
+}
