@@ -105,6 +105,10 @@ type Options struct {
 	Host engine.HostOptions
 	// test is what a test host opens the app with.
 	test *testOpen
+	// testAllViews keeps the engine's view pacing and culling off for the
+	// package's native tests, as a test host does, so a test's steps reach
+	// every view.
+	testAllViews bool
 }
 
 // ignoreTestInput reports whether a physical GTK input callback should be ignored because this window belongs to nsgotest and is outside a scripted testSurface step.
@@ -685,6 +689,7 @@ func (w *window) startEngine(app engine.App, opts Options, size driver.Size) {
 		eopts.UseTest(opts.test.options, &opts.test.pin)
 		w.envPin = eopts.Pin
 	}
+	eopts.AllViews = opts.testAllViews
 	linuxCacheDir = eopts.CacheDir
 	if opts.Perf && opts.test == nil || opts.test != nil && opts.test.options.FPS {
 		eopts.Perf = w.startPerf()
@@ -1251,17 +1256,6 @@ func (w *window) closeTasks() {
 	for _, fn := range fns {
 		fn()
 	}
-}
-
-// gIdleApply schedules cb(handle) on the main loop; the callback
-// returns G_SOURCE_REMOVE.
-func gIdleApply(cb uintptr, handle uintptr) {
-	// At the default idle priority, after GDK's redraw (G_PRIORITY_HIGH_IDLE+20):
-	// an apply above it runs before the frame that acknowledges a toplevel
-	// configure, and a GTK popover opened before that commit waits in
-	// gdk_popup_present's dispatch of the popup queue, which never gets its
-	// configure, while the loop that would commit stays blocked.
-	gIdleAdd(cb, handle)
 }
 
 func runCallback(data uintptr) int32 {

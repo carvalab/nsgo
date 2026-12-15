@@ -84,6 +84,9 @@ func startTestWindow(t testing.TB, app engine.App, opts Options) *window {
 
 func openTestWindow(t testing.TB, app engine.App, opts Options) (*window, func()) {
 	t.Helper()
+	// Tests reach every view, as they do through a test host: the cull and the
+	// pacing belong to other tests.
+	opts.testAllViews = true
 	type result struct {
 		w   *window
 		err error

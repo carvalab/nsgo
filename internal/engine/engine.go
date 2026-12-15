@@ -336,7 +336,9 @@ type Options struct {
 	// cores raises its priority here.
 	Thread func()
 	// Observe sees each batch of every surface before the platform does, Event each event the platform reports, and FrameRate each preferred frame rate change, with the surface's number (0 for the first), as a test host follows the app; Pin turns each environment the platform reports into the app's. None may block.
-	Observe   func(surface uint32, b *driver.MountBatch)
+	Observe func(surface uint32, b *driver.MountBatch)
+	// AllViews keeps view pacing and culling off, as Observe does, for a platform's own native tests.
+	AllViews  bool
 	Event     func(surface uint32, ev driver.Event)
 	FrameRate func(surface uint32, rate core.FrameRateRange)
 	Pin       func(driver.Environment) driver.Environment
@@ -966,7 +968,7 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 		if _, ok := p.(SharedMounter); ok && opts.Observe == nil {
 			s.commit = t.CommitShared
 		}
-		if opts.Observe != nil {
+		if opts.Observe != nil || opts.AllViews {
 			// A test's steps reach every view, as NSH's test drivers.
 			t.SetViewPacing(false)
 		}
