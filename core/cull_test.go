@@ -479,8 +479,8 @@ func TestScrollingDownAndBackReleasesFarRows(t *testing.T) {
 		t.Fatal("row 0 is not made back at the top")
 	}
 	cullColumnOff = true
+	t.Cleanup(func() { cullColumnOff = false })
 	full, fullAtTop := run()
-	cullColumnOff = false
 	if made != full || atTop != fullAtTop {
 		t.Fatalf("the column walk left %d rows made at the top, and a full walk %d", made, full)
 	}

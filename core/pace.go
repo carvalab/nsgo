@@ -502,9 +502,8 @@ func findCullColumn(t *Tree, kids []*node, horiz bool) *cullColumn {
 }
 
 // ranges returns the children to walk: those meeting scope's reclaim window
-// around origin, and the made ones outside it, each as [from, to) and 1 when
-// in the window.
-func (c *cullColumn) ranges(scope *node, origin Point) [][3]int {
+// around origin, and the made ones outside it, each as [from, to).
+func (c *cullColumn) ranges(scope *node, origin Point) [][2]int {
 	sc := scope.scroll
 	off := sc.Offset
 	var off0, size0, org Points
@@ -517,15 +516,15 @@ func (c *cullColumn) ranges(scope *node, origin Point) [][3]int {
 	first := sort.Search(len(c.ends), func(i int) bool { return org+c.ends[i] > near })
 	last := max(sort.Search(len(c.starts), func(i int) bool { return org+c.starts[i] >= far }), first)
 	made := c.made
-	var out [][3]int
+	var out [][2]int
 	if made[0] < made[1] && made[0] < first {
-		out = append(out, [3]int{made[0], min(made[1], first), 0})
+		out = append(out, [2]int{made[0], min(made[1], first)})
 	}
 	if first < last {
-		out = append(out, [3]int{first, last, 1})
+		out = append(out, [2]int{first, last})
 	}
 	if made[0] < made[1] && made[1] > last {
-		out = append(out, [3]int{max(made[0], last), made[1], 0})
+		out = append(out, [2]int{max(made[0], last), made[1]})
 	}
 	return out
 }
@@ -552,7 +551,7 @@ func (t *Tree) cullMadeOutside(n *node) {
 }
 
 // madeIn returns the range of made children the walked ranges leave.
-func (c *cullColumn) madeIn(kids []*node, ranges [][3]int) [2]int {
+func (c *cullColumn) madeIn(kids []*node, ranges [][2]int) [2]int {
 	made := [2]int{-1, 0}
 	for _, r := range ranges {
 		for i := r[0]; i < r[1]; i++ {
@@ -594,8 +593,8 @@ func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
 		return true
 	}
 	if c.created {
-		// In sight, nothing is released or kept: the walk of c's subtree
-		// reclaimable does waits for a view far past the reclaim margin.
+		// A view in sight is kept whatever its subtree holds: reclaimable's
+		// walk of the subtree waits for a view past the reclaim margin.
 		if sightWithin(c, cullReclaim) <= 0 || !t.reclaimable(c, pinned) {
 			return false
 		}
