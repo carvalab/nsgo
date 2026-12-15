@@ -27,7 +27,6 @@ func TestViewClassUsesGTKContains(t *testing.T) {
 	w.onLoop(t, func() {
 		class := gTypeClassRef(viewType)
 		parent := gTypeClassPeekParent(class)
-		const offContains = objectClassSize + 24*8
 		got = *(*uintptr)(cPointer(class + offContains))
 		want = *(*uintptr)(cPointer(parent + offContains))
 	})
