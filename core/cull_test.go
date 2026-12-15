@@ -417,3 +417,26 @@ func TestQuarterViewportScrollStepsNeverShowABlankRow(t *testing.T) {
 		}
 	}
 }
+
+// TestAMadeRowInSightDoesNotWalkItsSubtree scrolls a culled scroll view a
+// little: the rows it keeps in sight are kept without the recursive walk of
+// reclaimable, which only a row far past the reclaim margin needs.
+func TestAMadeRowInSightDoesNotWalkItsSubtree(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	h.tree.reclaimCalls = 0
+	scrollTo(t, h, scroll.id, 100)
+	if !h.find("row 0").created {
+		t.Fatal("row 0 in sight was released")
+	}
+	if h.tree.reclaimCalls != 0 {
+		t.Fatalf("a scroll in sight walked %d subtrees of reclaimable, want none", h.tree.reclaimCalls)
+	}
+	// Far away, the walk is needed and runs.
+	scrollTo(t, h, scroll.id, 9000)
+	if h.tree.reclaimCalls == 0 {
+		t.Fatal("a scroll far from the made rows walked none of reclaimable")
+	}
+}

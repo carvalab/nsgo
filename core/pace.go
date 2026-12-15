@@ -294,6 +294,7 @@ func (t *Tree) keepView(n *node) bool {
 // reclaimable reports whether releasing n's subtree keeps everything that
 // shows away from its frame or holds state native views keep.
 func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
+	t.reclaimCalls++
 	if n.deleted || pinned[n] {
 		return false
 	}
@@ -401,7 +402,9 @@ func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
 		return true
 	}
 	if c.created {
-		if !t.reclaimable(c, pinned) || sightWithin(c, cullReclaim) <= 0 {
+		// In sight, nothing is released or kept: the walk of c's subtree
+		// reclaimable does waits for a view far past the reclaim margin.
+		if sightWithin(c, cullReclaim) <= 0 || !t.reclaimable(c, pinned) {
 			return false
 		}
 		t.releaseViews(c)
