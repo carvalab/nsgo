@@ -97,6 +97,7 @@ func registerOverlayPanels() {
 	installUnconstrainedFrame(classOverlayPanel, panelSuper)
 	classOverlayHost = register("NsgoOverlayHost", apple.Class("NSView"), nil, []objc.MethodDef{
 		{Cmd: sel("isFlipped"), Fn: yes},
+		{Cmd: sel("hitTest:"), Fn: overlayHostHitTest},
 		{Cmd: sel("acceptsFirstMouse:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { return true }},
 		{Cmd: sel("mouseDownCanMoveWindow"), Fn: func(objc.ID, objc.SEL) bool { return false }},
 	})

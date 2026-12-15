@@ -11,23 +11,19 @@ import (
 	"github.com/nsgo-dev/nsgo/internal/platform/apple"
 )
 
-// rootHitTest is AppKit's hit test of a surface's root view: it asks AppKit
-// once, then picks the target in Go from the view tree, as NSH's root view
-// does (view.rs root_hit). Plain views have no Go hitTest: override, so
-// AppKit's own walk over them stays in C and no view calls Go for each view
-// it tests.
+// rootHitTest is AppKit's hit test of a surface's root view: it picks the
+// target in Go from the view tree, as NSH's root view does (view.rs
+// root_hit). It never calls super; on no target it returns the root itself.
+// Plain views have no Go hitTest: override, so AppKit's own walk over them
+// stays in C and no view calls Go for each view it tests.
 func rootHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
 	v := views[self]
 	if v == nil || v.surface == nil {
-		return apple.SendSuperPoint(self, cmd, p)
+		return self
 	}
 	s := v.surface
 	if s.kind == driver.SurfaceTrayIcon {
 		return 0 // the status item's button takes the clicks
-	}
-	superHit := apple.SendSuperPoint(self, cmd, p)
-	if superHit == 0 {
-		return 0
 	}
 	up := objc.ID(apple.Msg(self, selSuperview))
 	pt := p
@@ -38,7 +34,32 @@ func rootHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
 	if hit, local, ok := pickSurface(s, pt); ok {
 		return resolveHit(self, hit, local, rawHit)
 	}
-	return superHit
+	return self
+}
+
+// overlayHostHitTest is NSH's root_hit for an overlay panel's host view: a
+// popup is its own window, so AppKit hit-tests its host directly, as it does
+// a surface root (view.rs root_hit serves a surface or a window's root).
+func overlayHostHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
+	var panel *overlayPanel
+	for _, q := range overlayPanels {
+		if q.host == self {
+			panel = q
+			break
+		}
+	}
+	if panel == nil || panel.v == nil {
+		return self
+	}
+	up := objc.ID(apple.Msg(self, selSuperview))
+	pt := p
+	if up != 0 {
+		pt = objc.Send[apple.CGPoint](self, selConvertPoint, p, up)
+	}
+	if hit := hitView(panel.v, panel.v.native, pt, rawHit); hit != 0 {
+		return hit
+	}
+	return self
 }
 
 // hitView answers the hit test of the Go view root at p, a point in its
