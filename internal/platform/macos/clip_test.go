@@ -43,7 +43,7 @@ func aHolderIsHitAsItsView(t *testing.T) {
 		return
 	}
 	// Asked of the view, at points in its superview's coordinates: up, out of a window, would take them in the window's, unflipped.
-	hit := func(x, y float64) objc.ID { return native.Send(sel("hitTest:"), apple.CGPoint{X: x, Y: y}) }
+	hit := func(x, y float64) objc.ID { return hitView(v, native, apple.CGPoint{X: x, Y: y}, false) }
 
 	if got := hit(150, 150); got != native {
 		t.Errorf("the view's empty area hit %v, want the view %v, not its holder %v", got, native, holder)
@@ -190,7 +190,7 @@ func anEditorTakesItsOwnHits(t *testing.T) {
 	defer delete(views, native)
 	defer delete(views, field)
 
-	if got := native.Send(sel("hitTest:"), apple.CGPoint{X: 100, Y: 70}); got != field {
+	if got := hitView(v, native, apple.CGPoint{X: 100, Y: 70}, false); got != field {
 		t.Errorf("a click in the input hit %v, want its editor %v", got, field)
 	}
 }

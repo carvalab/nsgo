@@ -410,18 +410,6 @@ func (v *view) childHost() objc.ID {
 	return v.native
 }
 
-// reachGlassChildren is the child of v its glass holds that a hit at at, in v's coordinates, lands on: the glass's content view lets no hit through itself (classGlassContent), and AppKit's glass would cut the search off at its own frame where a child reaches outside it.
-func (v *view) reachGlassChildren(cmd objc.SEL, at apple.CGPoint) objc.ID {
-	p := objc.Send[apple.CGPoint](v.glassContent, selConvertPoint, at, v.native)
-	kids := v.glassContent.Send(selSubviews)
-	for i := apple.Msg(kids, selCount); i > 0; i-- {
-		if hit := kids.Send(selObjectAtIndex, i-1).Send(cmd, p); hit != 0 {
-			return hit
-		}
-	}
-	return 0
-}
-
 // newBorderHost returns a layer-backed view of class filling backdrop, with the same coordinate orientation as NSGo's views.
 func newBorderHost(backdrop objc.ID, class objc.Class) objc.ID {
 	host := objc.ID(class).Send(selAlloc).Send(sel("initWithFrame:"), objc.Send[apple.CGRect](backdrop, selBounds))

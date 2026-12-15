@@ -472,7 +472,7 @@ func (p *overlayPanel) takesPointer(loc apple.CGPoint) bool {
 	case !over || p.v.viewProps().PointerEvents == driver.PointerEventsNone:
 		return false
 	case p.v.viewProps().PointerEvents == driver.PointerEventsBoxNone:
-		return p.v.native.Send(sel("hitTest:"), at) != 0
+		return hitView(p.v, p.v.native, at, false) != 0
 	}
 	return true
 }
@@ -768,9 +768,5 @@ func (s *surface) hitOverlayPanels(loc apple.CGPoint, raw bool) (objc.ID, bool) 
 		return 0, false
 	}
 	at := fromWindow(p.host, loc)
-	if raw {
-		rawHit = true
-		defer func() { rawHit = false }()
-	}
-	return p.v.native.Send(sel("hitTest:"), at), true
+	return hitView(p.v, p.v.native, at, raw), true
 }

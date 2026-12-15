@@ -556,7 +556,6 @@ func loadAppKit() {
 		{Cmd: sel("makeBackingLayer"), Fn: makeBackingLayer},
 		{Cmd: sel("isFlipped"), Fn: apple.AnswerYes},
 		{Cmd: sel("clipsToBounds"), Fn: func(self objc.ID, _ objc.SEL) bool { return clipsBounds(views[self], self) }},
-		{Cmd: sel("hitTest:"), Fn: hitTest},
 		{Cmd: sel("mouseDown:"), Fn: mouseDown},
 		{Cmd: sel("mouseUp:"), Fn: mouseUp},
 		{Cmd: sel("mouseDragged:"), Fn: mouseDragged},
@@ -652,6 +651,7 @@ func loadAppKit() {
 		}
 	}
 	classSurface = register("NsgoSurface", nsView, nil, append(common,
+		objc.MethodDef{Cmd: sel("hitTest:"), Fn: rootHitTest},
 		objc.MethodDef{Cmd: sel("setFrameSize:"), Fn: surfaceSetFrameSize},
 		objc.MethodDef{Cmd: sel("viewDidMoveToWindow"), Fn: surfaceMoved},
 		objc.MethodDef{Cmd: selApply, Fn: surfaceApply},
@@ -720,16 +720,15 @@ func loadAppKit() {
 		{Cmd: sel("clipsToBounds"), Fn: apple.AnswerYes},
 		{Cmd: sel("acceptsFirstMouse:"), Fn: apple.AnswerYes},
 		{Cmd: sel("mouseDownCanMoveWindow"), Fn: apple.AnswerNo},
-		{Cmd: sel("hitTest:"), Fn: containerHitTest},
 	})
 	classOverlay = register("NsgoScrollOverlay", nsView, nil, []objc.MethodDef{flipped,
 		{Cmd: sel("hitTest:"), Fn: func(objc.ID, objc.SEL, apple.CGPoint) objc.ID { return 0 }},
 	})
 	// NsgoGlassContent is Liquid Glass's content view. Its hitTest: returns
-	// nil so reach() never lands on it directly; hitTest returns it instead of
-	// the owning view when the glass is interactive so AppKit's FlexInteraction
-	// gesture recognizer answers the press while mouse events still bubble up
-	// the responder chain to the owning view.
+	// nil so AppKit's own hit test never lands on it directly; resolveHit
+	// returns it instead of the owning view when the glass is interactive so
+	// AppKit's FlexInteraction gesture recognizer answers the press while mouse
+	// events still bubble up the responder chain to the owning view.
 	classGlassContent = register("NsgoGlassContent", nsView, nil, []objc.MethodDef{flipped,
 		{Cmd: sel("acceptsFirstMouse:"), Fn: apple.AnswerYes},
 		{Cmd: sel("mouseDownCanMoveWindow"), Fn: apple.AnswerNo},
@@ -3890,149 +3889,10 @@ func nsColor(c driver.Color) objc.ID {
 	return objc.ID(apple.Class("NSColor")).Send(sel("colorWithSRGBRed:green:blue:alpha:"), r, g, b, a)
 }
 
-// hitTest lets presses on text and plain containers through to the
-// nearest pressable ancestor; text fields keep theirs.
-func hitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
-	if v := views[self]; v != nil && v.surface != nil && v.surface.kind == driver.SurfaceTrayIcon {
-		return 0 // the status item's button takes the clicks
-	}
-	hit := reach(self, cmd, p)
-	if rawHit {
-		return hit
-	}
-	stop := objc.ID(apple.Msg(self, selSuperview))
-	for n := hit; n != 0 && n != stop; n = objc.ID(apple.Msg(n, selSuperview)) {
-		if v := views[n]; v != nil {
-			if v.isEditor(n) || v.kind == driver.KindScroll || v.kind == driver.KindWeb {
-				return hit
-			}
-			if v.kind == driver.KindVideo && v.native != n {
-				return hit // the player's controls
-			}
-			if (v.pressable() || v.events.Has(driver.EventPan) || v.dragsFiles() || v.dragsValue()) && v.native == n {
-				if v.glassInteractive && v.glassContent != 0 {
-					return v.glassContent
-				}
-				return n
-			}
-		}
-	}
-	return hit
-}
-
-// reach is AppKit's hit test of self at p, in its superview's
-// coordinates, by its pointer events and hit slop, and looking in its
-// children where they reach outside it, as core.Reach says.
-func reach(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
-	v := views[self]
-	if v == nil || v.native != self {
-		return apple.SendSuperPoint(self, cmd, p)
-	}
-	if apple.MsgBool(self, selIsHidden) {
-		return 0
-	}
-	frame := v.nativeFrame()
-	local, mapped := driver.IntoView(frame, v.pointerMatrix(), driver.Point{X: driver.Points(p.X), Y: driver.Points(p.Y)})
-	if !mapped {
-		return 0
-	}
-	own, children := driver.ReachView(frame.Size, v.viewProps(), v.overflow, v.transformedKids, local)
-	if own && v.surface.pointer.mode == driver.WindowPointerPainted {
-		switch {
-		case v.image != nil:
-			hit, animated := v.image.HitTest(local)
-			own = hit || driver.Painted(driver.KindView, v.viewStyle(), 0, 0)
-			v.surface.pointer.animatedImage = v.surface.pointer.animatedImage || animated
-		case v.video != nil:
-			own = v.video.HitTestAlpha(local) || driver.Painted(driver.KindView, v.viewStyle(), 0, 0)
-		}
-	}
-	at := apple.CGPoint{X: float64(local.X), Y: float64(local.Y)}
-	// Test native children ourselves: AppKit clips the search to layout frames and does not undo their layer transforms.
-	var hit objc.ID
-	if children {
-		b := objc.Send[apple.CGRect](self, selBounds)
-		at.X += b.Origin.X
-		at.Y += b.Origin.Y
-		subs := objc.ID(apple.Msg(self, selSubviews))
-		for i := apple.Msg(subs, selCount); i > 0; i-- {
-			sub := objc.ID(apple.Msg(subs, selObjectAtIndex, i-1))
-			if sub == v.backdrop && v.glassHolds {
-				hit = v.reachGlassChildren(cmd, at)
-			} else {
-				hit = apple.MsgPointID(sub, cmd, at)
-			}
-			if hit != 0 {
-				break
-			}
-		}
-	}
-	if hit == 0 && own {
-		hit = self
-	}
-	if hit != 0 && hit != self && hit == v.content {
-		// The holder of v's children, hit where no child is, is v itself; an input's editor, also v's, takes its own clicks.
-		hit = self
-	}
-	switch {
-	case !own && !children:
-		return 0
-	case !children && hit != 0: // box-only
-		return self
-	case !own && hit == self: // box-none
-		return 0
-	}
-	return hit
-}
-
 var (
-	selFrame, selIsHidden      = sel("frame"), sel("isHidden")
+	selFrame                   = sel("frame")
 	selCount, selObjectAtIndex = sel("count"), sel("objectAtIndex:")
 )
-
-// containerHitTest is AppKit's hit test of a scroll view's container at
-// p, in the scroll view's coordinates, asking only the children p may
-// reach. AppKit asks every child, and each cell of a long list answers
-// from Go, a call in and one back for its frame, for every hit test of
-// the surface.
-func containerHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
-	if apple.MsgBool(self, selIsHidden) {
-		return 0
-	}
-	f := objc.Send[apple.CGRect](self, selFrame)
-	if p.X < f.Origin.X || p.Y < f.Origin.Y || p.X >= f.Origin.X+f.Size.Width || p.Y >= f.Origin.Y+f.Size.Height {
-		return 0
-	}
-	local := objc.Send[apple.CGPoint](self, selConvertPoint, p, objc.ID(apple.Msg(self, selSuperview)))
-	at := driver.Point{X: driver.Points(local.X), Y: driver.Points(local.Y)}
-	subs := objc.ID(apple.Msg(self, selSubviews))
-	for i := apple.Msg(subs, selCount); i > 0; i-- {
-		sub := objc.ID(apple.Msg(subs, selObjectAtIndex, i-1))
-		if v := views[sub]; v != nil && v.native == sub && v.misses(at) {
-			continue
-		}
-		if hit := apple.MsgPointID(sub, cmd, local); hit != 0 {
-			return hit
-		}
-	}
-	return self
-}
-
-// misses reports whether at, in the coordinates of v's parent, reaches
-// neither v nor its children: where reach answers nothing. It goes by
-// the frame place gave v, which is the native view's.
-func (v *view) misses(at driver.Point) bool {
-	if !v.framed {
-		return false
-	}
-	frame := v.nativeFrame()
-	local, ok := driver.IntoView(frame, v.pointerMatrix(), at)
-	if !ok {
-		return true
-	}
-	own, children := driver.ReachView(frame.Size, v.viewProps(), v.overflow, v.transformedKids, local)
-	return !own && !children
-}
 
 // nativeFrame returns the frame of v's native view in its superview's
 // coordinates: the one place gave it, which costs no call and is what

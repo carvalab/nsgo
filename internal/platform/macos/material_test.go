@@ -706,7 +706,7 @@ func TestInteractiveGlassAnswersChildPresses(t *testing.T) {
 		button.events = driver.EventMask(1) << driver.EventPress
 		child.events = driver.EventMask(1) << driver.EventPress
 		onButton, onChild := apple.CGPoint{X: 130, Y: 130}, apple.CGPoint{X: 270, Y: 130}
-		hit := func(p apple.CGPoint) objc.ID { return root.native.Send(sel("hitTest:"), p) }
+		hit := func(p apple.CGPoint) objc.ID { return hitView(root, root.native, p, false) }
 		interactive := func() bool { return objc.Send[bool](button.backdrop, sel("effectIsInteractive")) }
 		inGlass := func(n objc.ID) bool {
 			return n != 0 && objc.Send[bool](n, sel("isDescendantOf:"), button.backdrop.Send(sel("contentView")))

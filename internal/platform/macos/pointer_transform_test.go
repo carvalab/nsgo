@@ -36,15 +36,15 @@ func TestHitTestsFollowLayerTransforms(t *testing.T) {
 		parent := makeView(root, driver.Bounds{Origin: driver.Point{X: 100, Y: 100}, Size: driver.Size{Width: 40, Height: 40}}, driver.Transform{Rotate: 90, Scale: 2})
 		child := makeView(parent, driver.Bounds{Origin: driver.Point{X: 5, Y: 5}, Size: driver.Size{Width: 20, Height: 20}}, driver.Transform{TranslateY: -100})
 		child.events = driver.EventMask(1) << driver.EventPress
-		if got := root.native.Send(sel("hitTest:"), apple.CGPoint{X: 330, Y: 110}); got != child.native {
+		if got := hitView(root, root.native, apple.CGPoint{X: 330, Y: 110}, false); got != child.native {
 			t.Errorf("drawn child hit = %v, want %v", got, child.native)
 		}
-		if got := root.native.Send(sel("hitTest:"), apple.CGPoint{X: 115, Y: 115}); got == child.native {
+		if got := hitView(root, root.native, apple.CGPoint{X: 115, Y: 115}, false); got == child.native {
 			t.Error("old layout position still hits child")
 		}
 		// A clip, or children never transformed, keep the search to the bounds.
 		parent.transformedKids = false
-		if got := root.native.Send(sel("hitTest:"), apple.CGPoint{X: 330, Y: 110}); got == child.native {
+		if got := hitView(root, root.native, apple.CGPoint{X: 330, Y: 110}, false); got == child.native {
 			t.Error("child outside its unflagged parent still takes pointer")
 		}
 	})
