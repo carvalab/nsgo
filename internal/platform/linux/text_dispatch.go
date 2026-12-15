@@ -22,9 +22,10 @@ import (
 // all offscreen callers.
 
 const (
-	gPriorityHigh     = -100 // G_PRIORITY_HIGH
-	gPriorityHighIdle = 100  // G_PRIORITY_HIGH_IDLE, before the frame clock's redraw
-	gPriorityPostDraw = 121  // after GDK_PRIORITY_REDRAW (120)
+	gPriorityHigh        = -100 // G_PRIORITY_HIGH
+	gPriorityHighIdle    = 100  // G_PRIORITY_HIGH_IDLE, before the frame clock's redraw
+	gPriorityDefaultIdle = 200  // G_PRIORITY_DEFAULT_IDLE
+	gPriorityPostDraw    = 121  // after GDK_PRIORITY_REDRAW (120)
 )
 
 var (

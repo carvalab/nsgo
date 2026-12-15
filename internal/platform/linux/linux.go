@@ -1256,12 +1256,11 @@ func (w *window) closeTasks() {
 // gIdleApply schedules cb(handle) on the main loop; the callback
 // returns G_SOURCE_REMOVE.
 func gIdleApply(cb uintptr, handle uintptr) {
-	// A queued commit applies at G_PRIORITY_HIGH_IDLE, before the frame clock
-	// lays out and paints, as NSH's DRAIN_PRIORITY does.
-	if gIdleAddFull != nil {
-		gIdleAddFull(gPriorityHighIdle, cb, handle, 0)
-		return
-	}
+	// At the default idle priority, after GDK's redraw (G_PRIORITY_HIGH_IDLE+20):
+	// an apply above it runs before the frame that acknowledges a toplevel
+	// configure, and a GTK popover opened before that commit waits in
+	// gdk_popup_present's dispatch of the popup queue, which never gets its
+	// configure, while the loop that would commit stays blocked.
 	gIdleAdd(cb, handle)
 }
 
