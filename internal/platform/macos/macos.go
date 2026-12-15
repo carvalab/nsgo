@@ -3890,7 +3890,7 @@ func nsColor(c driver.Color) objc.ID {
 }
 
 var (
-	selFrame                   = sel("frame")
+	selFrame, selIsHidden      = sel("frame"), sel("isHidden")
 	selCount, selObjectAtIndex = sel("count"), sel("objectAtIndex:")
 )
 

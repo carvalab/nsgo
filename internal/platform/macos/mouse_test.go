@@ -33,11 +33,22 @@ func TestClicksRestartOnAnotherView(t *testing.T) {
 			window.Send(sel("close"))
 			window.Send(selRelease)
 		}()
-		for _, x := range []float64{0, 100} {
-			side := objc.ID(apple.Class("NSView")).Send(selAlloc).Send(sel("initWithFrame:"), apple.Rect(x, 0, 100, 100))
+		var sides []objc.ID
+		for i, x := range []float64{0, 100} {
+			side := objc.ID(classView).Send(selNew)
+			side.Send(selSetFrame, apple.Rect(x, 0, 100, 100))
 			s.native.Send(sel("addSubview:"), side)
+			views[side] = &view{id: driver.NodeID(i + 1), kind: driver.KindView, native: side, content: side, surface: s,
+				frame:  driver.Bounds{Origin: driver.Point{X: driver.Points(x)}, Size: driver.Size{Width: 100, Height: 100}},
+				framed: true, style: &driver.ViewStyle{Opacity: 1}}
+			sides = append(sides, side)
 			side.Send(selRelease)
 		}
+		defer func() {
+			for _, side := range sides {
+				delete(views, side)
+			}
+		}()
 		const left, right = 50, 150
 		for i, c := range []struct {
 			kind      uint

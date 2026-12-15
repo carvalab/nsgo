@@ -327,6 +327,7 @@ func testCanvasNodeWindowTreeAndCenterPressFallback(t *testing.T) {
 	defer surfNative.Send(selRelease)
 
 	s := &surface{native: surfNative, engine: eng, animator: driver.NewAnimator(func(driver.Event) {})}
+	views[surfNative] = &view{surface: s}
 	canvasNative := objc.ID(classView).Send(selAlloc).Send(sel("initWithFrame:"), apple.Rect(0, 0, 240, 120))
 	surfNative.Send(selAddSubview, canvasNative)
 
@@ -336,6 +337,7 @@ func testCanvasNodeWindowTreeAndCenterPressFallback(t *testing.T) {
 	defer func() {
 		v.releaseCanvasNodes()
 		delete(views, canvasNative)
+		delete(views, surfNative)
 		canvasNative.Send(selRelease)
 	}()
 
