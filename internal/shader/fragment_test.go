@@ -3,6 +3,7 @@ package shader_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -144,5 +145,29 @@ func TestRedeclaredBridge(t *testing.T) {
 func TestNoEntry(t *testing.T) {
 	if _, err := shader.CompileFragment([]byte("package main\n\nfunc main() {}\n")); err == nil {
 		t.Error("a shader without Fragment compiled")
+	}
+}
+
+// TestFragmentNoReservedDoubleUnderscoreNames checks that glsl.Fragment emits
+// no identifier containing "__", which GLSL reserves.
+func TestFragmentNoReservedDoubleUnderscoreNames(t *testing.T) {
+	const src = `package main
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	var a [20]float
+	a[0] = pos.x
+	return dst + vec4(a[0], 0, 0, 1)
+}
+`
+	p, err := shader.CompileFragment([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := glsl.Fragment(p, "shaderFragment", glsl.Options{FlipY: "flipY", Block: "NsgoUniforms", FlipRows: "flipRowsOf"})
+	ident := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+	for _, id := range ident.FindAllString(got, -1) {
+		if strings.Contains(id, "__") {
+			t.Errorf("emitted GLSL identifier %q contains reserved '__':\n%s", id, got)
+		}
 	}
 }

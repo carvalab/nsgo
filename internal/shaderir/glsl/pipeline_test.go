@@ -141,19 +141,43 @@ fn run() {
 	if (cas.exchanged) { out[1] = 1u; } else { out[1] = 0u; }
 }
 `
+	const renderSrc = `
+struct VOut {
+	@builtin(position) pos: vec4<f32>,
+	@location(0) uv: vec2<f32>,
+}
+@vertex
+fn vs_main(@builtin(vertex_index) vi: u32) -> VOut {
+	var arr: array<f32, 20>;
+	arr[0] = f32(vi);
+	var out: VOut;
+	out.pos = vec4<f32>(arr[0], 0.0, 0.0, 1.0);
+	out.uv = vec2<f32>(arr[0]);
+	return out;
+}
+@fragment
+fn fs_main(in: VOut) -> @location(0) vec4<f32> {
+	var arr: array<f32, 20>;
+	arr[0] = in.uv.x;
+	return vec4<f32>(arr[0], 0.0, 0.0, 1.0);
+}
+`
 	ident := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+	computeVersions := []glsl.GLSLVersion{glsl.GLSLVersion430, glsl.GLSLVersionES310}
 	for _, tc := range []struct {
-		name string
-		src  string
+		name     string
+		src      string
+		versions []glsl.GLSLVersion
 	}{
-		{"workgroup-and-local-arrays", workgroupSrc},
-		{"atomic-compare-exchange", casSrc},
+		{"workgroup-and-local-arrays", workgroupSrc, computeVersions},
+		{"atomic-compare-exchange", casSrc, computeVersions},
+		{"render-local-arrays", renderSrc, []glsl.GLSLVersion{glsl.GLSLVersion430, glsl.GLSLVersionES300, glsl.GLSLVersionES310}},
 	} {
 		prog, err := wgsl.CompilePipeline(tc.src)
 		if err != nil {
 			t.Fatalf("%s: wgsl.CompilePipeline: %v", tc.name, err)
 		}
-		for _, ver := range []glsl.GLSLVersion{glsl.GLSLVersion430, glsl.GLSLVersionES310} {
+		for _, ver := range tc.versions {
 			out, err := glsl.CompilePipeline(prog.IR, ver)
 			if err != nil {
 				t.Fatalf("%s (version %d): glsl.CompilePipeline: %v", tc.name, ver, err)
