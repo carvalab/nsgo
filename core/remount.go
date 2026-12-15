@@ -47,6 +47,7 @@ func (t *Tree) Remount() {
 	t.remounting = true
 	t.full, t.changed = true, true
 	t.cull.dirty = true
+	clear(t.cull.cols)
 }
 
 // forgetNativeParts marks what n's native view carried beyond its style and

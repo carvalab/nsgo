@@ -355,6 +355,7 @@ func (w *window) configure(v *view, in *driver.InputConfig) {
 	if in.Disabled && w.focus == v {
 		w.focus = nil
 		w.keyMatcher.Reset()
+		w.stopCaretBlink()
 		if v.events.Has(driver.EventBlur) {
 			w.engine.Dispatch(driver.Event{Kind: driver.EventBlur, ID: v.id})
 		}

@@ -237,6 +237,9 @@ func (w *window) retireInner(v *view) {
 	}
 	w.forgetDestination(v)
 	w.hovered.Forget(v.id)
+	if w.caret.v == v {
+		w.stopCaretBlink()
+	}
 	v.dying, v.deleted = true, true
 	if w.views[v.id] == v {
 		w.views[v.id] = nil

@@ -62,7 +62,7 @@ type caretState struct {
 // GTK does on a focus, an edit and a key. It does nothing when GTK keeps its
 // own blink.
 func (w *window) blinkCaret(v *view) {
-	if v == nil || caretWidget(v) == 0 || w.focus != v {
+	if v == nil || v.deleted || caretWidget(v) == 0 || w.focus != v || w.closing.Load() {
 		return
 	}
 	blink := takeCaretBlink()
@@ -81,6 +81,7 @@ func (w *window) caretStep() {
 	v := w.caret.v
 	w.caret.src = 0
 	if v == nil || v.deleted || caretWidget(v) == 0 || w.focus != v || w.closing.Load() {
+		w.stopCaretBlink()
 		return
 	}
 	hide, wait, done := caretNext(takeCaretBlink(), time.Since(w.caret.started), w.caret.hidden)
@@ -98,7 +99,7 @@ func (w *window) stopCaretBlink() {
 	if w.caret.src != 0 {
 		gSourceRemove(w.caret.src)
 	}
-	if v := w.caret.v; v != nil && !w.closing.Load() {
+	if v := w.caret.v; v != nil && !v.deleted && !w.closing.Load() {
 		w.setCaretHidden(v, false)
 	}
 	w.caret = caretState{}

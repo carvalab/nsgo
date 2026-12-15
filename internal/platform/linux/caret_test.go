@@ -53,3 +53,45 @@ func TestCaretWidgetPicksTheNamedEditor(t *testing.T) {
 		t.Fatalf("a view with no editor has caret widget %d, want 0", got)
 	}
 }
+
+// TestCaretStepClearsStateWhenUnfocusedOrDeleted checks that caretStep and
+// stopCaretBlink clear the caret class and state when focus moved away, and
+// avoid touching a deleted view's widget.
+func TestCaretStepClearsStateWhenUnfocusedOrDeleted(t *testing.T) {
+	origRemove := gtkWidgetRemoveCSSClass
+	origSourceRemove := gSourceRemove
+	t.Cleanup(func() {
+		gtkWidgetRemoveCSSClass = origRemove
+		gSourceRemove = origSourceRemove
+	})
+	var removedWidgets []uintptr
+	var removedSources []uint32
+	gtkWidgetRemoveCSSClass = func(widget uintptr, _ *byte) { removedWidgets = append(removedWidgets, widget) }
+	gSourceRemove = func(id uint32) { removedSources = append(removedSources, id) }
+
+	v := &view{entry: 42}
+	w := &window{caret: caretState{v: v, hidden: true, src: 7}}
+	// Focus moved elsewhere before the timer fired: caretStep must unhide v and clear w.caret.
+	w.caretStep()
+	if w.caret != (caretState{}) {
+		t.Fatalf("caret state after unfocused step = %+v, want zero", w.caret)
+	}
+	if len(removedWidgets) != 1 || removedWidgets[0] != 42 {
+		t.Fatalf("removed CSS class from %v, want [42]", removedWidgets)
+	}
+
+	// A deleted view must cancel its source without touching its widget.
+	removedWidgets = nil
+	v.deleted = true
+	w.caret = caretState{v: v, hidden: true, src: 9}
+	w.stopCaretBlink()
+	if w.caret != (caretState{}) {
+		t.Fatalf("caret state after stop on deleted view = %+v, want zero", w.caret)
+	}
+	if len(removedSources) != 1 || removedSources[0] != 9 {
+		t.Fatalf("removed sources = %v, want [9]", removedSources)
+	}
+	if len(removedWidgets) != 0 {
+		t.Fatalf("touched deleted widget %v, want none", removedWidgets)
+	}
+}

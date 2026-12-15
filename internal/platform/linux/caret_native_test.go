@@ -36,13 +36,18 @@ func TestCaretBlinksOnTheNamedEditor(t *testing.T) {
 	waitForTitle(t, w, title)
 	var single, multi *view
 	var blinkOn bool
+	var origBlink caretBlink
 	w.onLoop(t, func() {
 		// A short blink keeps the test quick; GTK's settings are kept by takeCaretBlink.
-		if takeCaretBlink().on > 0 {
+		if orig := takeCaretBlink(); orig.on > 0 {
 			blinkOn = true
+			origBlink = orig
 			caretBlinkSetting = caretBlink{on: 60 * time.Millisecond, off: 40 * time.Millisecond, timeout: 300 * time.Millisecond}
 		}
 	})
+	if blinkOn {
+		t.Cleanup(func() { w.onLoop(t, func() { caretBlinkSetting = origBlink }) })
+	}
 	w.onLoop(t, func() {
 		for _, v := range w.entries {
 			if v.kind != driver.KindInput {

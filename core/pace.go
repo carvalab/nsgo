@@ -427,7 +427,7 @@ type cullColumn struct {
 // is to be walked whole: too few children, children not stacked in order or
 // not plain, a sticky view, or a scroll view above scope.
 func (t *Tree) cullColumn(p, scope *node) *cullColumn {
-	if cullColumnOff || scope == nil || len(t.sticky) > 0 {
+	if cullColumnOff || scope == nil || len(t.sticky) > 0 || scope.frame.Size.Width <= 0 || scope.frame.Size.Height <= 0 {
 		return nil
 	}
 	kids := p.nativeChildren()
@@ -449,7 +449,10 @@ func (t *Tree) cullColumn(p, scope *node) *cullColumn {
 		}
 	}
 	if col, ok := t.cull.cols[p]; ok {
-		return col
+		if len(col.starts) == len(kids) {
+			return col
+		}
+		delete(t.cull.cols, p)
 	}
 	col := findCullColumn(t, kids, scope.scroll.config.Horizontal)
 	if col == nil {

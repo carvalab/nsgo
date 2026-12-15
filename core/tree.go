@@ -2053,6 +2053,7 @@ func (t *Tree) finishRestyle(n *node, z int, sticky bool, lines int, overflow El
 		}
 		if parent := n.nativeParent(); parent != nil {
 			t.reorder(parent)
+			delete(t.cull.cols, parent)
 		}
 	}
 	if n.style.Display != display && len(t.keys) > 0 {

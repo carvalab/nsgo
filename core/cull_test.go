@@ -598,3 +598,92 @@ func TestAPinnedRowKeepsTheColumnRanges(t *testing.T) {
 		t.Fatalf("a scroll with a pinned view walked %d children, want only those near the window", h.tree.cull.visited)
 	}
 }
+
+// TestCullColumnInvalidatesOnZIndexReorder checks that changing a child's
+// ZIndex without triggering layout invalidates the cached cull column so a
+// reordered child is still made when scrolled into view and released when
+// scrolled away.
+func TestCullColumnInvalidatesOnZIndexReorder(t *testing.T) {
+	var z *Signal[int]
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		z = NewSignal(cx, 0)
+		rows := make([]Node, 100)
+		for i := range rows {
+			if i == 90 {
+				rows[i] = View{
+					TestID: "row 90",
+					StyleFunc: func() Style {
+						return Style{Height: Pt(30), FlexShrink: NoShrink, ZIndex: z.Get()}
+					},
+				}
+				continue
+			}
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		return Scroll{TestID: "scroll", Style: Style{Width: Pt(200), Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	// Scroll to the middle so col.made does not include index 0 (rows 0..19 are released).
+	scrollTo(t, h, scroll.id, 1500)
+	if h.tree.cull.cols[scroll] == nil {
+		t.Fatal("expected cached cull column on scroll")
+	}
+	if h.find("row 0").created || h.find("row 90").created {
+		t.Fatal("expected row 0 released and row 90 unmade at y=1500")
+	}
+	// Lower row 90's ZIndex so stacked() moves it to index 0 without relayout.
+	layoutsBefore := h.tree.layoutRuns
+	z.Set(-1)
+	h.commit()
+	if h.tree.layoutRuns != layoutsBefore {
+		t.Fatalf("ZIndex change unexpectedly ran layout (%d -> %d)", layoutsBefore, h.tree.layoutRuns)
+	}
+	// Scroll to row 90 (Y = 2700): it must be made even though it sits at kids[0].
+	scrollTo(t, h, scroll.id, 2700)
+	if !h.find("row 90").created {
+		t.Fatal("row 90 in viewport was not made after ZIndex reorder")
+	}
+}
+
+// TestCullColumnFallsBackForZeroSizedScroll checks that a scroll view with a
+// zero-sized viewport matches a full walk instead of skipping all children.
+func TestCullColumnFallsBackForZeroSizedScroll(t *testing.T) {
+	run := func(width, height Points) int {
+		h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+			rows := make([]Node, 100)
+			for i := range rows {
+				rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+			}
+			return Scroll{TestID: "scroll", Style: Style{Width: Pt(width), Height: Pt(height)}, Children: rows}
+		})
+		h.commit()
+		h.paced()
+		scroll := h.find("scroll")
+		scrollTo(t, h, scroll.id, 30)
+		made := 0
+		for i := range 100 {
+			if h.find("row " + strconv.Itoa(i)).created {
+				made++
+			}
+		}
+		return made
+	}
+	t.Cleanup(func() { cullColumnOff = false })
+	for _, tc := range []struct {
+		name string
+		w, h Points
+	}{
+		{"zero-height", 200, 0},
+		{"zero-width", 0, 300},
+	} {
+		got := run(tc.w, tc.h)
+		cullColumnOff = true
+		want := run(tc.w, tc.h)
+		cullColumnOff = false
+		if got != want {
+			t.Fatalf("%s: column walk left %d rows made, full walk left %d", tc.name, got, want)
+		}
+	}
+}
