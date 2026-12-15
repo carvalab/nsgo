@@ -105,9 +105,7 @@ type Tree struct {
 	navTops      map[*node]*node
 	lists        []*node
 	scrolls      []*node
-	cullDirty    bool
-	// reclaimCalls counts the reclaimable walks a commit made.
-	reclaimCalls int
+	cull         cullState
 	pips         []*node
 	accessories  []*node
 	// labels registers elements declaring label associations; labelled also holds controls named by those labels in the previous round.

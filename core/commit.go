@@ -387,7 +387,7 @@ func (t *Tree) commitRound() {
 		t.fastTextsOverflow = true
 	}
 	if !t.fastTextsOverflow && !t.fullRound && !t.remounting && !t.checking &&
-		!t.cullDirty && len(t.placeholderAsks) == 0 &&
+		!t.cull.dirty && len(t.placeholderAsks) == 0 &&
 		len(t.fastTexts) > 0 && len(t.stacks) == 0 && len(t.canvases) == 0 &&
 		len(t.deleted) == 0 && len(t.commands) == 0 && len(t.classParents) == 0 &&
 		len(t.peerParents) == 0 && len(t.anchoredScrolls) == 0 &&
@@ -1294,6 +1294,7 @@ func (t *Tree) emitParts(n *node) bool {
 		}
 		n.created, n.pace = true, 0
 		t.views.made++
+		t.cullMadeOutside(n)
 	}
 	// What goes into an item is a copy made only when it is sent: the
 	// comparison alone would otherwise put both values on the heap for

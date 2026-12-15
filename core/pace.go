@@ -3,6 +3,7 @@ package core
 import (
 	"math"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/internal/driver"
@@ -79,7 +80,7 @@ func (t *Tree) SetViewPacing(on bool) {
 		return
 	}
 	t.views.off = !on
-	t.cullDirty = true
+	t.cull.dirty = true
 	if !on {
 		for _, n := range t.waiting {
 			t.makeNow(n)
@@ -294,7 +295,7 @@ func (t *Tree) keepView(n *node) bool {
 // reclaimable reports whether releasing n's subtree keeps everything that
 // shows away from its frame or holds state native views keep.
 func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
-	t.reclaimCalls++
+	t.cull.reclaim++
 	if n.deleted || pinned[n] {
 		return false
 	}
@@ -313,10 +314,10 @@ func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
 // came near a viewport and releases those that went far past it.
 func (t *Tree) syncCulled() {
 	defer t.flushPlaceholderAsks()
-	if t.views.off || !t.cullDirty {
+	if t.views.off || !t.cull.dirty {
 		return
 	}
-	t.cullDirty = false
+	t.cull.dirty = false
 	t.settlePlaceholders()
 	var pinned map[*node]bool
 	pin := func(n *node) {
@@ -342,40 +343,231 @@ func (t *Tree) syncCulled() {
 	for i := 0; i < len(t.scrolls); i++ {
 		s := t.scrolls[i]
 		if !s.deleted && s.created && !s.hidden && !t.detached(s) && s.scroll != nil && !s.scroll.config.Zooms() {
-			t.cullWalk(s, s, pinned)
+			t.cullWalk(s, s, pinned, Point{})
 		}
 	}
 	t.scrolls = slices.DeleteFunc(t.scrolls, func(s *node) bool { return s.deleted })
 }
 
 // cullWalk visits p's native children, culling each against scope (the
-// nearest scroll view that culls) and recursing into what is made.
-func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool) {
-	for _, c := range p.nativeChildren() {
+// nearest scroll view that culls) and recursing into what is made. origin is
+// p's frame origin in scope's content. A long column is walked in ranges.
+func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point) {
+	kids := p.nativeChildren()
+	visit := func(c *node) {
+		t.cull.visited++
 		if c.deleted || c.kind == 0 {
-			continue
+			return
 		}
 		if scope != nil && c.hoist == nil && !c.isRoot {
 			if t.cullChild(c, pinned) {
-				continue
+				return
 			}
 		}
 		if !c.created {
-			continue
+			return
 		}
 		switch {
 		case c.scroll != nil:
 			if t.cullScope(c) == c {
-				t.cullWalk(c, c, pinned)
+				t.cullWalk(c, c, pinned, Point{})
 			} else {
-				t.cullWalk(c, nil, pinned)
+				t.cullWalk(c, nil, pinned, Point{})
 			}
 		case c.list != nil:
-			t.cullWalk(c, nil, pinned)
+			t.cullWalk(c, nil, pinned, Point{})
 		default:
-			t.cullWalk(c, scope, pinned)
+			t.cullWalk(c, scope, pinned, Point{X: origin.X + c.frame.Origin.X, Y: origin.Y + c.frame.Origin.Y})
 		}
 	}
+	col := t.cullColumn(p, scope)
+	if col == nil {
+		for _, c := range kids {
+			visit(c)
+		}
+		return
+	}
+	ranges := col.ranges(scope, origin)
+	for _, r := range ranges {
+		for i := r[0]; i < r[1]; i++ {
+			visit(kids[i])
+		}
+	}
+	col.made = col.madeIn(kids, ranges)
+}
+
+// cullState is what the tree keeps for culling views out of sight: whether
+// a walk is due, the columns it noted, and the counts tests read.
+type cullState struct {
+	dirty   bool
+	cols    map[*node]*cullColumn
+	visited int // children the walks looked at
+	reclaim int // reclaimable walks made
+}
+
+// cullColumnMin is the fewest children a parent has for culling to note it
+// as a column, as NSH's COLUMN_MIN: fewer are walked as quickly.
+const cullColumnMin = 64
+
+// cullColumnOff walks every child as culling did before the column: tests
+// compare a walk with and without it.
+var cullColumnOff bool
+
+// cullColumn is a parent's children stacked in order along one axis of a
+// culling scroll view: where each starts and ends, and its made range. It
+// holds until the next layout.
+type cullColumn struct {
+	starts, ends []Points
+	made         [2]int // made children are in [made[0], made[1])
+	at           map[*node]int
+	horiz        bool // the axis is x, not y
+}
+
+// cullColumn returns p's cached column, building it as needed, or nil when p
+// is to be walked whole: too few children, children not stacked in order or
+// not plain, a sticky view, or a scroll view above scope.
+func (t *Tree) cullColumn(p, scope *node) *cullColumn {
+	if cullColumnOff || scope == nil || len(t.sticky) > 0 {
+		return nil
+	}
+	kids := p.nativeChildren()
+	if len(kids) < cullColumnMin {
+		return nil
+	}
+	// Between scope and p, and above scope, nothing may move the frames
+	// sightWithin reads: a nested scroll view or list, a transform, a
+	// sticky view. A pinned view needs no guard: made children are in the
+	// column's made range, which every walk visits.
+	for q := p; q != scope; q = q.nativeParent() {
+		if q == nil || q.scroll != nil || q.list != nil || moves(q) || t.sticky[q] {
+			return nil
+		}
+	}
+	for q := scope; q != nil; q = q.nativeParent() {
+		if (q != scope && (q.scroll != nil || q.list != nil)) || moves(q) {
+			return nil
+		}
+	}
+	if col, ok := t.cull.cols[p]; ok {
+		return col
+	}
+	col := findCullColumn(t, kids, scope.scroll.config.Horizontal)
+	if col == nil {
+		return nil
+	}
+	if t.cull.cols == nil {
+		t.cull.cols = map[*node]*cullColumn{}
+	}
+	t.cull.cols[p] = col
+	return col
+}
+
+// findCullColumn stacks kids along the scroll view's axis first, then along
+// the other one, as NSH's find_column: nil unless every child is plain and
+// in order.
+func findCullColumn(t *Tree, kids []*node, horiz bool) *cullColumn {
+	for _, horiz := range [2]bool{horiz, !horiz} {
+		col := &cullColumn{starts: make([]Points, len(kids)), ends: make([]Points, len(kids)), at: make(map[*node]int, len(kids)), horiz: horiz, made: [2]int{-1, 0}}
+		prevStart, prevEnd := Points(-math.MaxFloat32), Points(-math.MaxFloat32)
+		ok := true
+		for i, c := range kids {
+			f := c.frame
+			s, e := f.Origin.Y, f.Origin.Y+f.Size.Height
+			if horiz {
+				s, e = f.Origin.X, f.Origin.X+f.Size.Width
+			}
+			plain := !c.deleted && c.kind != 0 && !c.hidden && f.Size.Width > 0 && f.Size.Height > 0 &&
+				!neverPaced(t, c) && c.hoist == nil && c.scroll == nil && c.list == nil && !c.isRoot
+			if !plain || !(s >= prevStart) || e < prevEnd {
+				ok = false
+				break
+			}
+			prevStart, prevEnd = s, e
+			col.starts[i], col.ends[i], col.at[c] = s, e, i
+			if c.created {
+				if col.made[0] < 0 {
+					col.made[0] = i
+				}
+				col.made[1] = i + 1
+			}
+		}
+		if ok {
+			if col.made[0] < 0 {
+				col.made[0] = 0
+			}
+			return col
+		}
+	}
+	return nil
+}
+
+// ranges returns the children to walk: those meeting scope's reclaim window
+// around origin, and the made ones outside it, each as [from, to) and 1 when
+// in the window.
+func (c *cullColumn) ranges(scope *node, origin Point) [][3]int {
+	sc := scope.scroll
+	off := sc.Offset
+	var off0, size0, org Points
+	if c.horiz {
+		off0, size0, org = off.X, scope.frame.Size.Width, origin.X
+	} else {
+		off0, size0, org = off.Y, scope.frame.Size.Height, origin.Y
+	}
+	near, far := off0-Points(cullReclaim)*size0, off0+size0*(1+Points(cullReclaim))
+	first := sort.Search(len(c.ends), func(i int) bool { return org+c.ends[i] > near })
+	last := max(sort.Search(len(c.starts), func(i int) bool { return org+c.starts[i] >= far }), first)
+	made := c.made
+	var out [][3]int
+	if made[0] < made[1] && made[0] < first {
+		out = append(out, [3]int{made[0], min(made[1], first), 0})
+	}
+	if first < last {
+		out = append(out, [3]int{first, last, 1})
+	}
+	if made[0] < made[1] && made[1] > last {
+		out = append(out, [3]int{max(made[0], last), made[1], 0})
+	}
+	return out
+}
+
+// cullMadeOutside widens the column of n's parent to take in n, which a
+// walk did not make, so the next walk of the parent finds it made.
+func (t *Tree) cullMadeOutside(n *node) {
+	if len(t.cull.cols) == 0 {
+		return
+	}
+	col, ok := t.cull.cols[n.nativeParent()]
+	if !ok {
+		return
+	}
+	i, ok := col.at[n]
+	if !ok {
+		return
+	}
+	if col.made[0] >= col.made[1] {
+		col.made = [2]int{i, i + 1}
+		return
+	}
+	col.made[0], col.made[1] = min(col.made[0], i), max(col.made[1], i+1)
+}
+
+// madeIn returns the range of made children the walked ranges leave.
+func (c *cullColumn) madeIn(kids []*node, ranges [][3]int) [2]int {
+	made := [2]int{-1, 0}
+	for _, r := range ranges {
+		for i := r[0]; i < r[1]; i++ {
+			if kids[i].created {
+				if made[0] < 0 {
+					made[0] = i
+				}
+				made[1] = i + 1
+			}
+		}
+	}
+	if made[0] < 0 {
+		made[0] = 0
+	}
+	return made
 }
 
 // settlePlaceholders sizes the placeholders of every lazy Each from the rows

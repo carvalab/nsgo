@@ -426,17 +426,175 @@ func TestAMadeRowInSightDoesNotWalkItsSubtree(t *testing.T) {
 	h.commit()
 	h.paced()
 	scroll := h.find("scroll")
-	h.tree.reclaimCalls = 0
+	h.tree.cull.reclaim = 0
 	scrollTo(t, h, scroll.id, 100)
 	if !h.find("row 0").created {
 		t.Fatal("row 0 in sight was released")
 	}
-	if h.tree.reclaimCalls != 0 {
-		t.Fatalf("a scroll in sight walked %d subtrees of reclaimable, want none", h.tree.reclaimCalls)
+	if h.tree.cull.reclaim != 0 {
+		t.Fatalf("a scroll in sight walked %d subtrees of reclaimable, want none", h.tree.cull.reclaim)
 	}
 	// Far away, the walk is needed and runs.
 	scrollTo(t, h, scroll.id, 9000)
-	if h.tree.reclaimCalls == 0 {
+	if h.tree.cull.reclaim == 0 {
 		t.Fatal("a scroll far from the made rows walked none of reclaimable")
+	}
+}
+
+// TestAScrollWalksTheWindowOfALongColumn scrolls a 1000-row scroll view by
+// nine viewports: the walk looks at the rows near the reclaim window and the
+// made ones, not at every row.
+func TestAScrollWalksTheWindowOfALongColumn(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	h.tree.cull.visited = 0
+	scrollTo(t, h, scroll.id, 9000)
+	if !h.find("row 300").created || h.find("row 0").created {
+		t.Fatal("the culling of the rows after the scroll is wrong")
+	}
+	if h.tree.cull.visited > 500 {
+		t.Fatalf("a scroll walked %d children, want only those near the window", h.tree.cull.visited)
+	}
+}
+
+// TestScrollingDownAndBackReleasesFarRows scrolls twenty viewports down in
+// quarter steps and back to the top: the rows made on the way are released
+// as a full walk releases them.
+func TestScrollingDownAndBackReleasesFarRows(t *testing.T) {
+	run := func() (int, bool) {
+		h := culledRows(t, 1000)
+		h.commit()
+		h.paced()
+		scroll := h.find("scroll")
+		for i := 1; i <= 80; i++ {
+			scrollTo(t, h, scroll.id, Points(75)*Points(i))
+		}
+		scrollTo(t, h, scroll.id, 0)
+		return rowCreated(h), h.find("row 0").created
+	}
+	made, atTop := run()
+	if !atTop {
+		t.Fatal("row 0 is not made back at the top")
+	}
+	cullColumnOff = true
+	full, fullAtTop := run()
+	cullColumnOff = false
+	if made != full || atTop != fullAtTop {
+		t.Fatalf("the column walk left %d rows made at the top, and a full walk %d", made, full)
+	}
+	if made > 40 {
+		t.Fatalf("%d rows are made back at the top, want only those near the viewport", made)
+	}
+}
+
+// TestAHorizontalScrollWalksTheWindowOfItsColumn scrolls a horizontal
+// scroll view of 1000 columns by nine viewports: the walk looks at the
+// columns near the reclaim window, not at every one of them.
+func TestAHorizontalScrollWalksTheWindowOfItsColumn(t *testing.T) {
+	h := newHost(t, Size{Width: 300, Height: 200}, func(cx *Scope) Node {
+		cols := make([]Node, 1000)
+		for i := range cols {
+			cols[i] = View{TestID: "col " + strconv.Itoa(i), Style: Style{Width: Pt(30), Height: Pt(40), FlexShrink: NoShrink}}
+		}
+		return Scroll{TestID: "scroll", Horizontal: true, Style: Style{Width: Pt(300), Height: Pt(40)}, Children: cols}
+	})
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	h.tree.cull.visited = 0
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: scroll.id, Point: Point{X: 9000}})
+	h.commit()
+	for h.tree.Pacing() {
+		h.frame()
+		h.commit()
+	}
+	if !h.find("col 300").created || h.find("col 0").created {
+		t.Fatal("the culling of the columns after the scroll is wrong")
+	}
+	if h.tree.cull.visited > 500 {
+		t.Fatalf("a horizontal scroll walked %d children, want only those near the window", h.tree.cull.visited)
+	}
+}
+
+// TestAColumnForgetsTheRowsItReleased walks a column after a row far away
+// was made outside a walk: the walk that sees it narrows the made range
+// again, so the next walk is small.
+func TestAColumnForgetsTheRowsItReleased(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	scrollTo(t, h, scroll.id, 9000)
+	h.tree.makeNow(h.find("row 990"))
+	h.commit()
+	h.paced()
+	// The walk that walks the wide made range releases the row far past
+	// the reclaim window, and narrows the made range again.
+	scrollTo(t, h, scroll.id, 9001)
+	if h.find("row 990").created {
+		t.Fatal("row 990, far past the reclaim window, was kept")
+	}
+	h.tree.cull.visited = 0
+	scrollTo(t, h, scroll.id, 9002)
+	if h.tree.cull.visited > 300 {
+		t.Fatalf("the walk after it looked at %d children, want only the window and the made rows", h.tree.cull.visited)
+	}
+}
+
+// TestAFocusedRowKeepsTheColumnRanges scrolls a culled scroll view of 1000
+// rows with an Input in view focused: the walk still looks at the rows near
+// the window, and the focused row is not released.
+func TestAFocusedRowKeepsTheColumnRanges(t *testing.T) {
+	var ref *Ref
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		ref = &Ref{}
+		rows := make([]Node, 1000)
+		for i := range rows {
+			if i == 0 {
+				rows[i] = View{TestID: "row 0", Style: Style{Height: Pt(30), FlexShrink: NoShrink}, Children: []Node{
+					Input{TestID: "in", Ref: ref},
+				}}
+				continue
+			}
+			rows[i] = View{TestID: "row " + strconv.Itoa(i), Style: Style{Height: Pt(30), FlexShrink: NoShrink}}
+		}
+		return Scroll{TestID: "scroll", Style: Style{Width: Pt(200), Height: Pt(300)}, Children: rows}
+	})
+	h.commit()
+	h.paced()
+	ref.Focus()
+	h.commit()
+	t.Logf("after focus commit: focus=%v", h.tree.focus != nil)
+	scroll := h.find("scroll")
+	h.tree.cull.visited = 0
+	scrollTo(t, h, scroll.id, 100)
+	if !h.find("row 0").created || !h.find("in").created {
+		t.Fatal("the focused row was released by a scroll in sight")
+	}
+	t.Logf("focus=%v visited=%d", h.tree.focus != nil, h.tree.cull.visited)
+	if h.tree.cull.visited > 300 {
+		t.Fatalf("a scroll with a focused view walked %d children, want only those near the window", h.tree.cull.visited)
+	}
+}
+
+// TestAPinnedRowKeepsTheColumnRanges scrolls a culled scroll view of 1000
+// rows with a pending command naming a row in sight: the walk still looks at
+// the rows near the window, and the pinned row is not released.
+func TestAPinnedRowKeepsTheColumnRanges(t *testing.T) {
+	h := culledRows(t, 1000)
+	h.commit()
+	h.paced()
+	scroll := h.find("scroll")
+	pinned := h.find("row 1")
+	h.tree.commands = append(h.tree.commands, driver.MountItem{Kind: driver.ItemScrollTo, ID: pinned.id, Point: Point{Y: 30}})
+	h.tree.cull.visited = 0
+	scrollTo(t, h, scroll.id, 100)
+	if !pinned.created {
+		t.Fatal("a pinned row in sight was released")
+	}
+	if h.tree.cull.visited > 300 {
+		t.Fatalf("a scroll with a pinned view walked %d children, want only those near the window", h.tree.cull.visited)
 	}
 }
