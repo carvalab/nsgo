@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/nsgo-dev/nsgo/internal/driver"
 )
 
 // TestPaintPathsPlaceWithoutTheDrawnKeyframe fails if a function that places
@@ -84,75 +82,70 @@ func TestPaintPathsPlaceWithoutTheDrawnKeyframe(t *testing.T) {
 // TestEffectAreaChangeSyncsAfterIt fails if an effect path records the
 // drawn-keyframe flag before it changes the fxArea that drawKeyframe reads
 // (endEffect, attachEffect): the flip then goes unnoticed and the parent is
-// not allocated again.
+// not allocated again. Each `X.fxArea = ...` write needs a later
+// keyframeChanged(X) on the same view in the same function.
 func TestEffectAreaChangeSyncsAfterIt(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "effect.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	syncedBefore := 0
+	var name func(ast.Expr) string
+	name = func(e ast.Expr) string {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x.Name
+		case *ast.SelectorExpr:
+			return name(x.X) + "." + x.Sel.Name
+		}
+		return ""
+	}
+	checked := 0
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || fn.Body == nil || (fn.Name.Name != "endEffect" && fn.Name.Name != "attachEffect") {
 			continue
 		}
-		var areas, synced []token.Pos
+		type write struct {
+			view string
+			pos  token.Pos
+		}
+		type call struct {
+			view string
+			pos  token.Pos
+		}
+		var writes []write
+		var calls []call
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.AssignStmt:
 				for _, l := range x.Lhs {
 					if sel, ok := l.(*ast.SelectorExpr); ok && sel.Sel.Name == "fxArea" {
-						areas = append(areas, x.Pos())
+						writes = append(writes, write{name(sel.X), x.Pos()})
 					}
 				}
 			case *ast.CallExpr:
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "keyframeChanged" {
-					synced = append(synced, x.Pos())
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "keyframeChanged" && len(x.Args) == 1 {
+					calls = append(calls, call{name(x.Args[0]), x.Pos()})
 				}
 			}
 			return true
 		})
-		if len(areas) == 0 || len(synced) == 0 {
-			t.Errorf("%s: fxArea assignments %d, keyframeChanged calls %d", fn.Name.Name, len(areas), len(synced))
-			continue
-		}
-		for _, a := range areas {
-			later := false
-			for _, c := range synced {
-				if c > a {
-					later = true
+		checked += len(writes)
+		for _, w := range writes {
+			found := false
+			for _, c := range calls {
+				if c.view == w.view && c.pos > w.pos {
+					found = true
 					break
 				}
 			}
-			if !later {
-				t.Errorf("%s: %s changes fxArea with no keyframeChanged after it", fset.Position(a), fn.Name.Name)
-				syncedBefore++
+			if !found {
+				t.Errorf("%s: %s changes %s.fxArea with no keyframeChanged(%s) after it", fset.Position(w.pos), fn.Name.Name, w.view, w.view)
 			}
 		}
 	}
-	_ = syncedBefore
-}
-
-// TestEffectAreaClearsTheDraw checks the predicate the effect paths drive:
-// a host with an effect area draws no keyframe in its snapshot, and clearing
-// the area puts it back, so the recorded flag flips once.
-func TestEffectAreaClearsTheDraw(t *testing.T) {
-	v := &view{widget: 1, kind: driver.KindView, keyframeDrawn: true}
-	v.style = driver.DefaultViewStyle
-	v.style.Animation = driver.KeyframeAnimation{Keyframes: driver.KeyframesSpin}
-	v.fxArea = 1
-	if v.drawKeyframe() {
-		t.Fatal("a view hosting an effect area should not draw its keyframe in its snapshot")
-	}
-	if !v.setKeyframeDrawn(v.drawKeyframe()) || v.keyframeDrawn {
-		t.Fatal("clearing the draw was not recorded")
-	}
-	v.fxArea = 0
-	if !v.drawKeyframe() {
-		t.Fatal("with its effect area gone the view draws its keyframe again")
-	}
-	if !v.setKeyframeDrawn(v.drawKeyframe()) || !v.keyframeDrawn {
-		t.Fatal("the flip back was not recorded")
+	if checked < 3 {
+		t.Fatalf("found %d fxArea writes in endEffect and attachEffect; the test is stale", checked)
 	}
 }

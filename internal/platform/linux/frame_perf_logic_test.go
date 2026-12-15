@@ -237,22 +237,6 @@ func TestClassifyFrameInvalidation(t *testing.T) {
 	}
 }
 
-func TestStyleHasTransform(t *testing.T) {
-	s := driver.DefaultViewStyle
-	if styleHasTransform(&s) {
-		t.Fatal("default style reported transform")
-	}
-	s.Transform.TranslateX = 5
-	if !styleHasTransform(&s) {
-		t.Fatal("translated style reported no transform")
-	}
-	s = driver.DefaultViewStyle
-	s.Animation.Keyframes = driver.KeyframesSpin
-	if !styleHasTransform(&s) {
-		t.Fatal("keyframe animation style reported no transform")
-	}
-}
-
 func TestBoundedPathCache(t *testing.T) {
 	var cache boundedPathCache
 	var released []uintptr

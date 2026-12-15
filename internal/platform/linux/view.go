@@ -239,6 +239,9 @@ func (v *view) detach() {
 			}
 		}
 		v.parent = nil
+		if v.win != nil {
+			v.win.keyframeChanged(v)
+		}
 	}
 }
 

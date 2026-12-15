@@ -1999,6 +1999,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 				p.children = slices.Insert(p.children, at, v)
 				v.parent = p
+				w.keyframeChanged(v)
 				if v.style.BlendMode != driver.BlendNormal {
 					p.blendingChildren++
 				}

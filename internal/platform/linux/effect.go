@@ -221,6 +221,7 @@ func (w *window) staleEffects() {
 func (w *window) startTransition(v *view) {
 	if v.fx == nil {
 		v.fx = &effect{}
+		w.keyframeChanged(v)
 	}
 	fx := v.fx
 	host := w.effectHost(v)

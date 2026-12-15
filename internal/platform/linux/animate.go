@@ -293,6 +293,9 @@ func (w *window) step(v *view, now time.Time) bool {
 			}
 			inv, allocSelf := classifyStyleInvalidation(&prev, &t.to, false, false)
 			w.invalidate(v, inv)
+			// The transition no longer keeps the keyframe out of the snapshot,
+			// which invalidate may not have noticed (invalidateNone).
+			w.keyframeChanged(v)
 			if allocSelf && v.widget != 0 {
 				w.queueAllocate(v.widget)
 			}
