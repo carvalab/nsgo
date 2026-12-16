@@ -17,7 +17,6 @@ var wlFrontmost struct {
 	registryEvents  [2]uintptr
 	managerEvents   [2]uintptr
 	handleEvents    [7]uintptr
-	poll            uintptr
 	desktopInfo     func(*byte) uintptr
 	displayName     func(uintptr) uintptr
 	names           map[string]string
@@ -61,7 +60,6 @@ func loadWaylandFrontmost() bool {
 	wlFrontmost.registryEvents = [2]uintptr{newCallback(wlFrontmostGlobal), newCallback(wlFrontmostGlobalRemoved)}
 	wlFrontmost.managerEvents = [2]uintptr{newCallback(wlFrontmostToplevel), newCallback(wlFrontmostFinished)}
 	wlFrontmost.handleEvents = [7]uintptr{newCallback(wlFrontmostTitle), newCallback(wlFrontmostAppID), newCallback(wlFrontmostOutput), newCallback(wlFrontmostOutput), newCallback(wlFrontmostState), newCallback(wlFrontmostDone), newCallback(wlFrontmostClosed)}
-	wlFrontmost.poll = newCallback(wlFrontmostPoll)
 	purego.RegisterLibFunc(&wlFrontmost.desktopInfo, gioLib, "g_desktop_app_info_new")
 	purego.RegisterLibFunc(&wlFrontmost.displayName, gioLib, "g_app_info_get_display_name")
 	wlFrontmost.names = map[string]string{}
@@ -78,7 +76,6 @@ type wlFrontmostWindow struct {
 type wlFrontmostServer struct {
 	display, queue, registry, manager uintptr
 	global, version                   uint32
-	timer                             uint32
 	managerEnded                      bool
 	finished                          bool
 	serial                            uint64
@@ -119,7 +116,7 @@ func watchWaylandFrontmost() *wlFrontmostServer {
 		return nil
 	}
 	frontmost = s.current()
-	s.timer = gTimeoutAdd(50, wlFrontmost.poll, s.registry)
+	pollWaylandQueuesForHost()
 	return s
 }
 
@@ -227,29 +224,29 @@ func (s *wlFrontmostServer) current() driver.FrontmostAppInfo {
 	return driver.FrontmostAppInfo{}
 }
 
-func wlFrontmostPoll(registry uintptr) int32 {
-	s := wlFrontmostRegistries[registry]
+// dispatchWaylandFrontmost dispatches the private queue's pending events.
+func dispatchWaylandFrontmost() {
+	s := frontmostWayland
 	if s == nil {
-		return 0
+		return
 	}
-	if wlClient.dispatch(s.display, s.queue) < 0 || s.finished {
+	events := wlClient.dispatch(s.display, s.queue)
+	if events < 0 || s.finished {
 		s.close()
 		frontmostWayland = nil
 		frontmost = driver.FrontmostAppInfo{}
 		refreshFrontmostWindows()
-		return 0
+		return
+	}
+	if events == 0 {
+		return
 	}
 	// Commit all queued done events together, so a focus transfer never publishes half of a compositor's state update.
 	reportFrontmost(s.current())
 	wlClient.flush(s.display)
-	return 1
 }
 
 func (s *wlFrontmostServer) close() {
-	if s.timer != 0 {
-		gSourceRemove(s.timer)
-		s.timer = 0
-	}
 	for handle := range s.windows {
 		delete(wlFrontmostWindows, handle)
 		wlClient.marshal(handle, 7, nil, s.version, 1, nil)

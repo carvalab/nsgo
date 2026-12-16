@@ -185,6 +185,40 @@ func probeWaylandGlobals() map[string]uint32 {
 	return out
 }
 
+// dispatchWaylandQueues dispatches events GDK read onto the private queues.
+// It runs after each main-loop turn, so events read outside the main loop's
+// poll still reach the app, without a timer or a source of its own.
+func dispatchWaylandQueues() {
+	dispatchWaylandFrontmost()
+	dispatchWaylandColor()
+}
+
+// hostLoop is set by NewView: a host never runs (*window).run, so
+// hostDispatch polls the private queues instead.
+var (
+	hostLoop     bool
+	hostDispatch uint32
+)
+
+// pollWaylandQueuesForHost starts the 50 ms poll of the private queues under a
+// host's loop, once a queue exists; it runs while a queue exists.
+func pollWaylandQueuesForHost() {
+	if hostLoop && hostDispatch == 0 {
+		hostDispatch = gTimeoutAdd(50, cbWaylandHostPoll, 0)
+	}
+}
+
+// waylandHostPollCallback is the host poll's tick. It stops once no private
+// queue is left, and the next server starts it again.
+func waylandHostPollCallback(uintptr) int32 {
+	if frontmostWayland == nil && wlCMServer == nil {
+		hostDispatch = 0
+		return 0
+	}
+	dispatchWaylandQueues()
+	return 1
+}
+
 // waylandGlobalVersion returns the advertised Wayland registry version for
 // iface on the active Wayland display, or 0 when absent or not on Wayland.
 func waylandGlobalVersion(iface string) uint32 {

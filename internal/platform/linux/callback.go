@@ -24,6 +24,7 @@ var (
 	cbPreviewProperties uintptr
 	cbPreviewOwner      uintptr
 	cbWaylandExported   uintptr
+	cbWaylandHostPoll   uintptr
 
 	cbClickPressed     uintptr
 	cbClickReleased    uintptr
@@ -200,6 +201,7 @@ func init() {
 	cbYield = newCallback(yieldCallback)
 	cbRevealLayout = newCallback(revealLayoutCallback)
 	cbWaylandExported = newCallback(waylandExportedCallback)
+	cbWaylandHostPoll = newCallback(waylandHostPollCallback)
 	cbGlobalHotKeyResponse = newCallback(globalHotKeyResponse)
 	cbGlobalHotKeyActivated = newCallback(globalHotKeyActivated)
 	cbX11HotKeyEvent = newCallback(x11HotKeyEvent)

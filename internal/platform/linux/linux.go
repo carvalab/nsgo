@@ -841,6 +841,7 @@ func NewView(app engine.App, opts Options) (*View, error) {
 	if !gtkDisplayReady() {
 		return nil, errors.New("no display")
 	}
+	hostLoop = true
 	if err := registerViewType(); err != nil {
 		return nil, fmt.Errorf("the Linux backend needs GTK 4: %w", err)
 	}
@@ -984,12 +985,14 @@ func (w *window) run() {
 	serveLoop(func() bool {
 		drainPangoWork(false)
 		loopCalls.drain()
+		dispatchWaylandQueues()
 		if w.closing.Load() {
 			return false
 		}
 		gMainContextIteration(0, 1)
 		drainPangoWork(false)
 		loopCalls.drain()
+		dispatchWaylandQueues()
 		return !w.closing.Load()
 	})
 }

@@ -48,7 +48,6 @@ var wlColorMgmt struct {
 	outputEvents   [1]uintptr
 	descEvents     [2]uintptr
 	infoEvents     [11]uintptr
-	poll           uintptr
 
 	getMonitorType func() uintptr
 	getWLOutput    func(uintptr) uintptr
@@ -188,7 +187,6 @@ func loadWaylandColorMgmt() bool {
 		newCallback(wlCMInfoIgnoredU),
 		newCallback(wlCMInfoIgnoredU),
 	}
-	wlColorMgmt.poll = newCallback(wlCMPoll)
 	return true
 }
 
@@ -200,7 +198,6 @@ type wlColorServer struct {
 	primaries                         map[uint32]bool
 	done                              bool
 	outputs                           map[uintptr]uintptr // wl_output -> wp_color_management_output_v1
-	timer                             uint32
 }
 
 type wlDescWait struct {
@@ -269,8 +266,8 @@ func ensureWaylandColorServer() *wlColorServer {
 		wlClient.destroyQueue(s.queue)
 		return nil
 	}
-	s.timer = gTimeoutAdd(250, wlColorMgmt.poll, 0)
 	wlCMServer = s
+	pollWaylandQueuesForHost()
 	return s
 }
 
@@ -370,17 +367,18 @@ func wlCMInfoTargetLuminance(_, info uintptr, _ uint32, maxLum uint32) {
 	}
 }
 
-func wlCMPoll(_ uintptr) int32 {
+// dispatchWaylandColor dispatches the color management queue's pending events.
+func dispatchWaylandColor() {
 	s := wlCMServer
 	if s == nil {
-		return 0
+		return
 	}
+	// No early return on 0 events: a query's roundtrip can dispatch an output change and leave wlCMDirty set.
 	wlClient.dispatch(s.display, s.queue)
 	if wlCMDirty {
 		wlCMDirty = false
 		displaysChangedCallback(0, 0, 0, 0)
 	}
-	return 1
 }
 
 // queryWaylandMonitorHDR queries the active HDR state and luminance metadata of
