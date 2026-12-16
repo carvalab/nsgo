@@ -114,8 +114,8 @@ func (e *Element) Insert(child, before *Element) {
 // not place each one again. An element already e's child keeps its view and
 // is only put in its new place; one from another parent, or detached, moves
 // and inherits from e as Insert gives it; one left out leaves as Remove
-// leaves it, and stays until its owner goes. Elements of another surface are
-// ignored, as Insert ignores them.
+// leaves it, and stays until its owner goes. An element of another surface
+// panics, as it does in Insert, and one given twice is placed once.
 func (e *Element) SetChildren(children []*Element) {
 	if e == nil || e.n.deleted {
 		return
