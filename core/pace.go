@@ -70,6 +70,31 @@ type viewPace struct {
 	// syncPaced makes a level of waiting ones: their children are ranked
 	// on their own.
 	all bool
+	// limitViews and limitTime are what a turn makes of the waiting views
+	// out of sight.
+	limitViews int
+	limitTime  time.Duration
+	// inTurn says the engine began a mount turn (BeginMountTurn): commits
+	// in it share one budget, instead of each starting its own.
+	inTurn bool
+}
+
+// BeginMountTurn starts a mount turn: the commits up to the next call share
+// one budget of views, as NSH's Core::begin_mount_turn. The engine calls it
+// before the commits of each turn; a Tree committed without it keeps one
+// budget a commit.
+func (t *Tree) BeginMountTurn() {
+	t.views.inTurn = true
+	t.resetPace()
+}
+
+// HoldPacedMounts keeps the waiting views out of sight for a later turn,
+// as NSH's Core::hold_paced_mounts: a turn that is not a display frame's
+// makes what shows and nothing more. Call it after BeginMountTurn.
+func (t *Tree) HoldPacedMounts() {
+	if t.views.made >= paceAfter {
+		t.views.paced = t.views.limitViews
+	}
 }
 
 // SetViewPacing turns pacing views over frames on, as it starts, or off,
@@ -109,13 +134,14 @@ func (t *Tree) resetPace() {
 		t.views.made = paceAfter
 	}
 	t.views.paced = 0
+	t.views.limitViews, t.views.limitTime = paceViews, paceViewsTime
 	t.views.started = time.Time{}
 }
 
 // left reports whether the commit may make another waiting view out of
 // sight.
 func (t *Tree) paceLeft() bool {
-	return t.views.paced < paceViews && t.rt.clock.Now().Sub(t.views.started) < paceViewsTime
+	return t.views.paced < t.views.limitViews && t.rt.clock.Now().Sub(t.views.started) < t.views.limitTime
 }
 
 // deferHidden reports whether uncreated node n defers creating its native

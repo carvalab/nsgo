@@ -121,6 +121,10 @@ Deferred.wrapBuilt Node
 Scope.Animate BezierEasing
 Scope.RunFrameAt Tree.id
 Scope.frameQueue Tree.id
+Tree.BeginMountTurn Tree
+Tree.BeginMountTurn Tree.views
+Tree.HoldPacedMounts Tree
+Tree.HoldPacedMounts Tree.views
 Tree.RunFrameAt Tree
 Tree.RunFrameAt Tree.id
 Tree.RunFrameAt Tree.rt

@@ -74,7 +74,9 @@ func (t *Tree) commit(shared bool) *driver.MountBatch {
 			t.devDrawn.beginCommit()
 		}
 	}
-	t.resetPace()
+	if !t.views.inTurn {
+		t.resetPace()
+	}
 	rounds := 0
 	hadDeletes := false
 	for round := 0; t.changed && round < maxRounds; round++ {

@@ -1011,6 +1011,11 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 		}
 		return nil
 	}
+	// framesSeen says a display frame reached the engine, and frameTurn that
+	// the pass being committed carries one: a turn that is not a frame's
+	// makes the views that show and leaves the others waiting for the next
+	// frame, as NSH's Engine::commit (frame_turn).
+	var framesSeen, frameTurn bool
 	// commitOne applies what changed in s and records what it cost when a
 	// monitor measures or a trace hears; start is when the wake-up that
 	// led here began.
@@ -1020,6 +1025,12 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 			if lc := unwrapCommitLifecycle(s.p); lc != nil {
 				lc.BeginCommit()
 				defer lc.EndCommit()
+			}
+			if s.tree != nil {
+				s.tree.BeginMountTurn()
+				if framesSeen && !frameTurn {
+					s.tree.HoldPacedMounts()
+				}
 			}
 			if perf == nil && trace == nil {
 				if b := s.commit(); b != nil {
@@ -1144,6 +1155,7 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 			}
 		}
 		passStart := time.Now()
+		frameTurn = false
 		if perf != nil || trace != nil {
 			start = passStart
 		}
@@ -1181,6 +1193,7 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 			case m.synced != nil:
 				continue
 			case m.stepFrame != nil:
+				frameTurn, framesSeen = true, true
 				req := m.stepFrame
 				taken[i].stepFrame = nil
 				pendingFrame := tree.FramePending()
@@ -1200,6 +1213,7 @@ func (e *Engine) run(p Platform, app App, opts Options, tokens Tokens) {
 				pendingFrames = append(pendingFrames, req)
 				continue
 			case m.frame:
+				frameTurn, framesSeen = true, true
 				// A display's time is on the system clock's base, which an app's own clock does not share.
 				at := m.frameAt
 				if opts.Clock != nil {

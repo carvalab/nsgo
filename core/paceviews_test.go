@@ -145,3 +145,54 @@ func TestAScrollMakesWhatComesIntoSightAtOnce(t *testing.T) {
 		t.Fatal("a row far above the viewport was made")
 	}
 }
+
+// A turn that is not a display frame's leaves the waiting views out of sight
+// for the frame's turn, as NSH's Core::hold_paced_mounts: what shows is made
+// at once, nothing more.
+func TestATurnBetweenFramesLeavesWaitingViewsForTheFrame(t *testing.T) {
+	h := bigRows(t, nil)
+	h.tree.BeginMountTurn()
+	h.commit()
+	if !h.tree.Pacing() {
+		t.Fatal("no view waits after the first turn")
+	}
+	// The scroll brings rows 14 to 19 into sight: the turn makes them and
+	// leaves the overscan around them for the frame.
+	scroll := h.find("row 0").nativeParent()
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: scroll.id, Point: Point{Y: 700}})
+	h.tree.BeginMountTurn()
+	h.tree.HoldPacedMounts()
+	hb := h.commit()
+	for i := 14; i < 20; i++ {
+		if !h.find("row " + strconv.Itoa(i)).created {
+			t.Fatalf("row %d, in sight, waits", i)
+		}
+		for j := range 30 {
+			if !h.find("cell " + strconv.Itoa(i) + " " + strconv.Itoa(j)).created {
+				t.Fatalf("cell %d %d, in sight, waits", i, j)
+			}
+		}
+	}
+	if h.find("row 12").created || h.find("cell 13 0").created {
+		t.Fatal("a view out of sight was made in a turn that is not a frame's")
+	}
+	// Only the views in sight (row 13's own view touches the viewport's top
+	// edge) and the scroll view's own.
+	if n := created(hb); n > 6*31+1 {
+		t.Fatalf("the turn made %d views, want at most the %d in sight", n, 6*31+1)
+	}
+	if !h.tree.Pacing() {
+		t.Fatal("no view waits after the turn")
+	}
+	// The next frame's turn makes its slice of what waits.
+	h.tree.BeginMountTurn()
+	if n := created(h.commit()); n == 0 || n > paceViews {
+		t.Fatalf("the frame's turn made %d views", n)
+	}
+	// A turn that changes nothing commits nothing, frame or not.
+	h.tree.BeginMountTurn()
+	h.tree.HoldPacedMounts()
+	if b := h.tree.Commit(); b != nil {
+		t.Fatalf("a turn with nothing changed committed %d items", len(b.Items))
+	}
+}
