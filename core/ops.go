@@ -109,6 +109,87 @@ func (e *Element) Insert(child, before *Element) {
 	}
 }
 
+// SetChildren makes children e's children, in that order: one pass for a
+// whole reorder, insertion or removal, so a list that moved every row does
+// not place each one again. An element already e's child keeps its view and
+// is only put in its new place; one from another parent, or detached, moves
+// and inherits from e as Insert gives it; one left out leaves as Remove
+// leaves it, and stays until its owner goes. Elements of another surface are
+// ignored, as Insert ignores them.
+func (e *Element) SetChildren(children []*Element) {
+	if e == nil || e.n.deleted {
+		return
+	}
+	t, p := e.t, e.n
+	next := make([]*node, 0, len(children))
+	keep := make(map[*node]struct{}, len(children))
+	for _, c := range children {
+		if c == nil || c.n.deleted {
+			continue
+		}
+		if c.t != t {
+			panic("core: cannot insert an element from another surface")
+		}
+		for a := p; a != nil; a = a.parent {
+			if a == c.n {
+				panic("core: an element cannot go inside itself")
+			}
+		}
+		if _, dup := keep[c.n]; dup {
+			continue
+		}
+		keep[c.n] = struct{}{}
+		next = append(next, c.n)
+	}
+	old := p.children
+	for _, c := range old {
+		if _, stays := keep[c]; !stays {
+			c.parent = nil
+		}
+	}
+	var moved []*node
+	for _, c := range next {
+		if c.parent == p {
+			continue
+		}
+		if c.parent != nil {
+			t.detach(c)
+		}
+		c.parent = p
+		moved = append(moved, c)
+	}
+	p.children = append(old[:0], next...)
+	if len(next) < len(old) {
+		clear(old[len(next):])
+	}
+	for _, c := range moved {
+		if _, ok := c.placeholderRow().(*elementPlaceholder); ok {
+			t.trackPlaceholderParent(p)
+		}
+		dropLayoutStyles(c)
+	}
+	t.childrenChanged(p)
+	for _, c := range moved {
+		t.moved(c, p)
+	}
+}
+
+// moved does what a child placed in p's children takes from it: it inherits
+// p's props and marks, and its followers restyle.
+func (t *Tree) moved(c, p *node) {
+	t.carry(c)
+	t.markResolve(c)
+	t.markLayout(c)
+	t.rehost(c)
+	// What follows a group's states may have a group around it now.
+	if c.style.GroupStyle != nil {
+		if t.restyle(c) {
+			t.markLayout(c)
+		}
+	}
+	t.restyleFollowers(c)
+}
+
 // Mount shows node in region element e, built under e's owner: Go
 // components among an element's children.
 func (e *Element) Mount(node Node) {
@@ -163,17 +244,7 @@ func (t *Tree) place(c, p, at *node) {
 	dropLayoutStyles(c)
 	t.childrenChanged(p)
 	// It inherits from its new parent, and brings its marks.
-	t.carry(c)
-	t.markResolve(c)
-	t.markLayout(c)
-	t.rehost(c)
-	// What follows a group's states may have a group around it now.
-	if c.style.GroupStyle != nil {
-		if t.restyle(c) {
-			t.markLayout(c)
-		}
-	}
-	t.restyleFollowers(c)
+	t.moved(c, p)
 }
 
 // detach takes n out of its parent's children.

@@ -158,3 +158,41 @@ func TestElementInputReadsConfigurationFunctionsOnEachSet(t *testing.T) {
 		t.Fatalf("static configuration after functions removed = %+v", config)
 	}
 }
+
+// TestElementSetChildren reorders, adds and removes in one pass: a child that
+// stays keeps its view, one left out leaves as Remove leaves it, and one
+// given twice is placed once.
+func TestElementSetChildren(t *testing.T) {
+	var box, a, b, c *Element
+	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
+		root := NewElement(cx, nil)
+		box = NewElement(cx, View{TestID: "box"})
+		a = NewElement(cx, View{TestID: "a", Style: Style{Height: Pt(10)}})
+		b = NewElement(cx, View{TestID: "b", Style: Style{Height: Pt(10)}})
+		c = NewElement(cx, View{TestID: "c", Style: Style{Height: Pt(10)}})
+		root.Insert(box, nil)
+		box.SetChildren([]*Element{a, b})
+		return root
+	})
+	h.commit()
+	if got := h.ids(h.find("box")); !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("children %q, want a, b", got)
+	}
+	id := h.find("a").id
+	box.SetChildren([]*Element{b, c, a, a})
+	h.commit()
+	if got := h.ids(h.find("box")); !slices.Equal(got, []string{"b", "c", "a"}) {
+		t.Fatalf("children %q after the set, want b, c, a", got)
+	}
+	if n := h.find("a"); n.id != id {
+		t.Errorf("a is view %d after the set, want view %d", n.id, id)
+	}
+	box.SetChildren([]*Element{a})
+	h.commit()
+	if got := h.ids(h.find("box")); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("children %q after the set, want a", got)
+	}
+	if !h.has("b") || !h.has("c") {
+		t.Error("an element left out of the set is gone before its owner")
+	}
+}
