@@ -13,7 +13,7 @@ import (
 
 // rootHitTest is AppKit's hit test of a surface's root view: it picks the
 // target in Go from the view tree, as NSH's root view does (view.rs
-// root_hit). It never calls super; on no target it returns the root itself.
+// root_hit). It never calls super; on no target it returns the root itself, inside its bounds while it shows, and nil elsewhere.
 // Plain views have no Go hitTest: override, so AppKit's own walk over them
 // stays in C and no view calls Go for each view it tests.
 func rootHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
@@ -34,7 +34,18 @@ func rootHitTest(self objc.ID, cmd objc.SEL, p apple.CGPoint) objc.ID {
 	if hit, local, ok := pickSurface(s, pt); ok {
 		return resolveHit(self, hit, local, rawHit)
 	}
+	// With nothing of the tree under the point, the root takes it only inside its bounds and while it shows, as AppKit's hitTest: does, so a host's view beside or under an NSGo view still gets its clicks.
+	if objc.Send[bool](self, selIsHidden) || !rectContains(objc.Send[apple.CGRect](self, selBounds), pt) {
+		return 0
+	}
 	return self
+}
+
+var selIsHidden = objc.RegisterName("isHidden")
+
+// rectContains reports whether p lies in r, its far edges excluded, as NSPointInRect does.
+func rectContains(r apple.CGRect, p apple.CGPoint) bool {
+	return p.X >= r.Origin.X && p.X < r.Origin.X+r.Size.Width && p.Y >= r.Origin.Y && p.Y < r.Origin.Y+r.Size.Height
 }
 
 // overlayHostHitTest is NSH's root_hit for an overlay panel's host view: a

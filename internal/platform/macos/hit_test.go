@@ -93,7 +93,7 @@ func TestGoPickFollowsPointerEventsAndPressThrough(t *testing.T) {
 // TestSurfaceRootHitTestPicksInGo sends hitTest: to a flipped NsgoSurface
 // root, so the registration at macos.go must run the Go pick: it answers a
 // press and hit slop outside the root's frame, and an empty pick returns the
-// root itself, never AppKit's default hit of a child Go refused.
+// root itself, never AppKit's default hit of a child Go refused, but only inside the root's frame while it shows.
 func TestSurfaceRootHitTestPicksInGo(t *testing.T) {
 	onMain(func() {
 		loadAppKit()
@@ -153,6 +153,15 @@ func TestSurfaceRootHitTestPicksInGo(t *testing.T) {
 		if got := hit(200, 200); got != native {
 			t.Errorf("root hitTest with pointer-events:none root = %v, want the root %v", got, native)
 		}
+		// Past the root's frame with nothing picked, or while the root is hidden, the root takes nothing, so a host's view beside it gets the click.
+		if got := hit(450, 200); got != 0 {
+			t.Errorf("root hitTest past the root's frame = %v, want nil", got)
+		}
+		native.Send(sel("setHidden:"), true)
+		if got := hit(200, 200); got != 0 {
+			t.Errorf("root hitTest on a hidden root = %v, want nil", got)
+		}
+		native.Send(sel("setHidden:"), false)
 	})
 }
 
