@@ -10,6 +10,7 @@ Expensive capability probes, framework loads and system-service IPCs stay off th
 
 - macOS, iOS, Windows and Linux defer hardware, framework and IPC environment probes (camera discovery via AVFoundation/Media Foundation/GStreamer+portal, Metal/D3DCompile/OpenGL GPU checks, StoreKit/GameKit/QuickLookUI/UserNotifications/CoreHaptics/iCloud on Apple, WinRT Speech/SMTC/XAudio2/DNS-SD on Windows, GStreamer/speech-dispatcher/D-Bus portals and notifications on Linux, plus macOS IOKit battery and SystemConfiguration device identity) until the first `core.Env` read of each group, and macOS defers `ImageIO.framework`, HDR/P3 color spaces, `Carbon.framework` input-source observation, IOKit battery observation, and input/overlay-panel/selection AppKit class registration until first use.
 - `internal/platform/apple` caches `dlopen` handles with `RTLD_LAZY|RTLD_GLOBAL` and caches bundle-static `PurchasesAvailable()`.
+- Linux turns GTK off the desktop portal when none runs, as NSH's `skip_idle_portal` does.
 - Paired interleaved cold-start measurements of `benchmark/nsgo/counter` on macOS cut median startup CPU time by more than half (552 ms → 264 ms, best 208 ms, peak RSS 111 MB → 101 MB, and median wall time ~2.0× faster), bringing startup down near the bare AppKit window floor.
 
 ## Measuring

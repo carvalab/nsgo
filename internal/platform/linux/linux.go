@@ -605,6 +605,9 @@ func start(app engine.App, opts Options) (*window, error) {
 	markGtkThread()
 	registerFonts(opts.Fonts)
 	preferGLOnNvidia()
+	// Before GTK starts: its portal asks wait for the bus to activate one that
+	// does not run.
+	skipIdlePortal()
 	if !gtkDisplayReady() {
 		return nil, errors.New("no display; run the app in a desktop session or with xvfb-run")
 	}

@@ -90,6 +90,7 @@ func bindSystem() {
 	purego.RegisterLibFunc(&gListModelGetItem, gioLib, "g_list_model_get_item")
 	purego.RegisterLibFunc(&gObjectSetBool, gobjectLib, "g_object_set")
 	gtk(&gtkGetMinorVersion, "gtk_get_minor_version")
+	bindPortalSkip()
 	gtk(&gdkTextureNewFromBytes, "gdk_texture_new_from_bytes")
 	gtk(&gdkClipboardSetTexture, "gdk_clipboard_set_texture")
 	gtk(&gdkClipboardGetContent, "gdk_clipboard_get_content")
