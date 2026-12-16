@@ -223,7 +223,7 @@ func (opBar) Scrollbar(*Scope, *Ref, bool) Node { return View{TestID: "opbar"} }
 // an element stay after SetChildren: a scroll view's bar host last, and a
 // view's tooltip content in place.
 func TestElementSetChildrenKeepsCoreChildren(t *testing.T) {
-	var box, sc, a, b, x, y *Element
+	var box, sc, a, b, x, y, z *Element
 	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
 		root := NewElement(cx, nil)
 		box = NewElement(cx, View{TestID: "box", Tooltip: Text{Content: "tip"}, Style: Style{Height: Pt(80), Width: Pt(100)}})
@@ -232,6 +232,7 @@ func TestElementSetChildrenKeepsCoreChildren(t *testing.T) {
 		b = NewElement(cx, View{TestID: "b", Style: Style{Height: Pt(20)}})
 		x = NewElement(cx, View{TestID: "x", Style: Style{Height: Pt(20)}})
 		y = NewElement(cx, View{TestID: "y", Style: Style{Height: Pt(20)}})
+		z = NewElement(cx, View{TestID: "z", Style: Style{Height: Pt(20)}})
 		root.Insert(box, nil)
 		root.Insert(sc, nil)
 		box.SetChildren([]*Element{a, b})
@@ -268,5 +269,15 @@ func TestElementSetChildrenKeepsCoreChildren(t *testing.T) {
 	}
 	if got := h.ids(boxNode); !slices.Equal(got, []string{"b", "a"}) {
 		t.Errorf("view children %q after the reorder, want b, a", got)
+	}
+	// A duplicate leaves spare room in the list, which must not shift the
+	// new child out from under the core child placed before it.
+	box.SetChildren([]*Element{a, a, z})
+	h.commit()
+	if z.n.parent != boxNode {
+		t.Error("a new child after a duplicate has no parent")
+	}
+	if got := h.ids(boxNode); !slices.Equal(got, []string{"a", "z"}) {
+		t.Errorf("view children %q after a duplicate, want a, z", got)
 	}
 }

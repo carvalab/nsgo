@@ -111,10 +111,10 @@ func (e *Element) Insert(child, before *Element) {
 
 // SetChildren makes children e's children, in that order, in one pass: a
 // child already e's stays and keeps its view, another moves, and one left
-// out leaves as Remove leaves it. Children core made in e, like a scroll
-// view's bar host, stay in place, the bar host last. It panics for an
-// element of another surface or one that holds e, and ignores e itself, as
-// Insert does.
+// out leaves as Remove leaves it. A repeated child is placed once.
+// Children no Element placed, like a scroll view's bar host, stay in place,
+// the bar host last. It panics for an element of another surface or one
+// that holds e, and ignores e itself, as Insert does.
 func (e *Element) SetChildren(children []*Element) {
 	if e == nil {
 		return
@@ -156,7 +156,7 @@ func (e *Element) SetChildren(children []*Element) {
 	if sc := p.scroll; sc != nil && sc.barHost != nil && sc.barHost.parent == p && sc.barHost.elem == nil {
 		bar = sc.barHost
 	}
-	order := next
+	order := slices.Clone(next)
 	for i, c := range old {
 		if c.elem != nil || c == bar {
 			continue
