@@ -109,31 +109,36 @@ func (e *Element) Insert(child, before *Element) {
 	}
 }
 
-// SetChildren makes children e's children, in that order: one pass for a
-// whole reorder, insertion or removal, so a list that moved every row does
-// not place each one again. An element already e's child keeps its view and
-// is only put in its new place; one from another parent, or detached, moves
-// and inherits from e as Insert gives it; one left out leaves as Remove
-// leaves it, and stays until its owner goes. An element of another surface
-// panics, as it does in Insert, and one given twice is placed once.
+// SetChildren makes children e's children, in that order, in one pass: a
+// child already e's stays and keeps its view, another moves, and one left
+// out leaves as Remove leaves it. Children core made in e, like a scroll
+// view's bar host, stay in place, the bar host last. It panics for an
+// element of another surface or one that holds e, and ignores e itself, as
+// Insert does.
 func (e *Element) SetChildren(children []*Element) {
-	if e == nil || e.n.deleted {
+	if e == nil {
 		return
 	}
 	t, p := e.t, e.n
 	next := make([]*node, 0, len(children))
 	keep := make(map[*node]struct{}, len(children))
 	for _, c := range children {
-		if c == nil || c.n.deleted {
+		if c == nil {
 			continue
 		}
 		if c.t != t {
 			panic("core: cannot insert an element from another surface")
 		}
+		if c == e {
+			continue
+		}
 		for a := p; a != nil; a = a.parent {
 			if a == c.n {
 				panic("core: an element cannot go inside itself")
 			}
+		}
+		if c.n.deleted {
+			continue
 		}
 		if _, dup := keep[c.n]; dup {
 			continue
@@ -141,13 +146,38 @@ func (e *Element) SetChildren(children []*Element) {
 		keep[c.n] = struct{}{}
 		next = append(next, c.n)
 	}
+	if p.deleted {
+		return
+	}
 	old := p.children
+	// Children core made in p, which no Element API placed, stay where they
+	// are; a scroll view's bar host stays last, as addChild keeps it.
+	var bar *node
+	if sc := p.scroll; sc != nil && sc.barHost != nil && sc.barHost.parent == p && sc.barHost.elem == nil {
+		bar = sc.barHost
+	}
+	order := next
+	for i, c := range old {
+		if c.elem != nil || c == bar {
+			continue
+		}
+		order = slices.Insert(order, min(i, len(order)), c)
+	}
+	if bar != nil {
+		order = append(order, bar)
+	}
+	if slices.Equal(old, order) {
+		return
+	}
 	for _, c := range old {
+		if c.elem == nil || c == bar {
+			continue
+		}
 		if _, stays := keep[c]; !stays {
 			c.parent = nil
 		}
 	}
-	var moved []*node
+	var entered []*node
 	for _, c := range next {
 		if c.parent == p {
 			continue
@@ -156,27 +186,27 @@ func (e *Element) SetChildren(children []*Element) {
 			t.detach(c)
 		}
 		c.parent = p
-		moved = append(moved, c)
+		entered = append(entered, c)
 	}
-	p.children = append(old[:0], next...)
-	if len(next) < len(old) {
-		clear(old[len(next):])
+	p.children = append(old[:0], order...)
+	if len(order) < len(old) {
+		clear(old[len(order):])
 	}
-	for _, c := range moved {
+	for _, c := range entered {
 		if _, ok := c.placeholderRow().(*elementPlaceholder); ok {
 			t.trackPlaceholderParent(p)
 		}
 		dropLayoutStyles(c)
 	}
 	t.childrenChanged(p)
-	for _, c := range moved {
-		t.moved(c, p)
+	for _, c := range entered {
+		t.inherit(c, p)
 	}
 }
 
-// moved does what a child placed in p's children takes from it: it inherits
-// p's props and marks, and its followers restyle.
-func (t *Tree) moved(c, p *node) {
+// inherit does what a child placed in p's children takes from it: it
+// inherits p's props and marks, and its followers restyle.
+func (t *Tree) inherit(c, p *node) {
 	t.carry(c)
 	t.markResolve(c)
 	t.markLayout(c)
@@ -244,7 +274,7 @@ func (t *Tree) place(c, p, at *node) {
 	dropLayoutStyles(c)
 	t.childrenChanged(p)
 	// It inherits from its new parent, and brings its marks.
-	t.moved(c, p)
+	t.inherit(c, p)
 }
 
 // detach takes n out of its parent's children.

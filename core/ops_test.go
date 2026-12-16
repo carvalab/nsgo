@@ -163,14 +163,17 @@ func TestElementInputReadsConfigurationFunctionsOnEachSet(t *testing.T) {
 // stays keeps its view, one left out leaves as Remove leaves it, and one
 // given twice is placed once.
 func TestElementSetChildren(t *testing.T) {
-	var box, a, b, c *Element
+	var box, other, a, b, c, d *Element
 	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
 		root := NewElement(cx, nil)
 		box = NewElement(cx, View{TestID: "box"})
+		other = NewElement(cx, View{TestID: "other"})
 		a = NewElement(cx, View{TestID: "a", Style: Style{Height: Pt(10)}})
 		b = NewElement(cx, View{TestID: "b", Style: Style{Height: Pt(10)}})
 		c = NewElement(cx, View{TestID: "c", Style: Style{Height: Pt(10)}})
+		d = NewElement(cx, View{TestID: "d", Style: Style{Height: Pt(10)}})
 		root.Insert(box, nil)
+		root.Insert(other, nil)
 		box.SetChildren([]*Element{a, b})
 		return root
 	})
@@ -194,5 +197,76 @@ func TestElementSetChildren(t *testing.T) {
 	}
 	if !h.has("b") || !h.has("c") {
 		t.Error("an element left out of the set is gone before its owner")
+	}
+	if h.find("b").parent != nil || h.find("c").parent != nil {
+		t.Error("a child left out of the set still has a parent")
+	}
+	// A child of another box moves in, and leaves its old box empty.
+	other.SetChildren([]*Element{d})
+	h.commit()
+	box.SetChildren([]*Element{a, d})
+	h.commit()
+	if got := h.ids(h.find("other")); len(got) != 0 {
+		t.Errorf("the other box has children %q after its child moved out", got)
+	}
+	if got := h.ids(h.find("box")); !slices.Equal(got, []string{"a", "d"}) {
+		t.Fatalf("children %q after the move, want a, d", got)
+	}
+}
+
+// opBar draws a scroll view's bar as a view with a test ID.
+type opBar struct{}
+
+func (opBar) Scrollbar(*Scope, *Ref, bool) Node { return View{TestID: "opbar"} }
+
+// TestElementSetChildrenKeepsCoreChildren checks that children core made in
+// an element stay after SetChildren: a scroll view's bar host last, and a
+// view's tooltip content in place.
+func TestElementSetChildrenKeepsCoreChildren(t *testing.T) {
+	var box, sc, a, b, x, y *Element
+	h := newHost(t, Size{Width: 200, Height: 300}, func(cx *Scope) Node {
+		root := NewElement(cx, nil)
+		box = NewElement(cx, View{TestID: "box", Tooltip: Text{Content: "tip"}, Style: Style{Height: Pt(80), Width: Pt(100)}})
+		sc = NewElement(cx, Scroll{TestID: "sc", Bar: opBar{}, Style: Style{Height: Pt(100), Width: Pt(100)}})
+		a = NewElement(cx, View{TestID: "a", Style: Style{Height: Pt(20)}})
+		b = NewElement(cx, View{TestID: "b", Style: Style{Height: Pt(20)}})
+		x = NewElement(cx, View{TestID: "x", Style: Style{Height: Pt(20)}})
+		y = NewElement(cx, View{TestID: "y", Style: Style{Height: Pt(20)}})
+		root.Insert(box, nil)
+		root.Insert(sc, nil)
+		box.SetChildren([]*Element{a, b})
+		sc.SetChildren([]*Element{x, y})
+		return root
+	})
+	h.commit()
+	boxNode := h.find("box")
+	if boxNode.tip == nil || boxNode.tip.content == nil || boxNode.tip.content.parent != boxNode {
+		t.Fatal("the tooltip content left the view")
+	}
+	if got := h.ids(boxNode); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("view children %q, want a, b", got)
+	}
+	scNode := h.find("sc")
+	if scNode.scroll.barHost == nil {
+		t.Fatal("no scroll bar host")
+	}
+	if last := scNode.children[len(scNode.children)-1]; last != scNode.scroll.barHost {
+		t.Error("the scroll bar host is not last")
+	}
+	sc.SetChildren([]*Element{y, x})
+	h.commit()
+	if last := scNode.children[len(scNode.children)-1]; last != scNode.scroll.barHost {
+		t.Error("the scroll bar host is not last after the reorder")
+	}
+	if got := h.ids(scNode); !slices.Equal(got, []string{"y", "x", ""}) {
+		t.Errorf("scroll children %q after the reorder, want y, x and the bar host", got)
+	}
+	box.SetChildren([]*Element{b, a})
+	h.commit()
+	if boxNode.tip.content.parent != boxNode {
+		t.Error("the tooltip content left the view after the reorder")
+	}
+	if got := h.ids(boxNode); !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("view children %q after the reorder, want b, a", got)
 	}
 }
