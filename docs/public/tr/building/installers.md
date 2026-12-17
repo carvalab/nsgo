@@ -48,6 +48,8 @@ windows:
 - Kaldırma, `desktop.SetLaunchAtLogin` ile oluşan oturum açma girdisini siler; yeni sürüm kurmak onu korur.
 - Kaldırma, uygulama verilerini varsayılan olarak korur. Belirli dosyaları veya tüm klasörleri silmek için `%APPDATA%\<id>` altına göreli yolları `windows.remove_on_uninstall` içinde listeleyin. Eğik çizgi kullanın; joker karakter, sürücü harfi veya `..` olmadan. Kayıtlı kaldırıcı bu girdileri `before_uninstall` sonrasında, `/S` ile de siler. Güncellemeler ve önceki bir kurulum klasöründe kalmış kaldırıcılar bunlara dokunmaz.
 
+Windows derlemeleri ve `nsgo dev`, Common Controls 6 ve PerMonitorV2 DPI farkındalığı için bir manifest gömer. Uygulamanız bir `.syso` içinde Windows kaynak tablosu sağlıyorsa, manifesti bu tabloya kendiniz ekleyin.
+
 ## Komutlar
 
 Her biri bir Go main paketinden gelen komut satırı programlarını uygulamanın yanında dağıtın:

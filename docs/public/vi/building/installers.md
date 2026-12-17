@@ -48,6 +48,8 @@ windows:
 - Gỡ cài đặt sẽ xóa mục khởi động cùng đăng nhập do `desktop.SetLaunchAtLogin` tạo; cài phiên bản mới thì giữ lại.
 - Gỡ cài đặt mặc định giữ lại dữ liệu của ứng dụng. Để xóa các tệp cụ thể hoặc toàn bộ thư mục, hãy liệt kê các đường dẫn tương đối với `%APPDATA%\<id>` trong `windows.remove_on_uninstall`. Dùng dấu gạch chéo xuôi, không dùng ký tự đại diện, chữ cái ổ đĩa hay `..`. Trình gỡ cài đặt đã đăng ký sẽ xóa các mục này sau `before_uninstall`, kể cả với `/S`. Các lần nâng cấp và trình gỡ cài đặt còn sót trong thư mục cài đặt trước không động đến chúng.
 
+Bản build Windows và `nsgo dev` nhúng một manifest cho Common Controls 6 và nhận thức DPI PerMonitorV2. Nếu ứng dụng của bạn cung cấp bảng tài nguyên Windows trong tệp `.syso`, hãy tự đưa manifest vào bảng đó.
+
 ## Lệnh
 
 Cung cấp chương trình dòng lệnh cạnh ứng dụng, mỗi chương trình từ một package main của Go:

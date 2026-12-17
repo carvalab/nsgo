@@ -48,6 +48,8 @@ windows:
 - Penghapusan menghilangkan entri login yang dibuat `desktop.SetLaunchAtLogin`; memasang versi baru mempertahankannya.
 - Penghapusan menyimpan data aplikasi secara default. Untuk menghapus file tertentu atau seluruh direktori, sebutkan path relatif terhadap `%APPDATA%\<id>` di `windows.remove_on_uninstall`. Gunakan garis miring, tanpa wildcard, huruf drive, atau `..`. Uninstaller terdaftar menghapus entri ini setelah `before_uninstall`, bahkan dengan `/S`. Pemutakhiran dan uninstaller yang tertinggal di folder instalasi sebelumnya tidak menyentuhnya.
 
+Build Windows dan `nsgo dev` menyematkan manifest untuk Common Controls 6 dan kesadaran DPI PerMonitorV2. Jika aplikasi Anda menyediakan tabel resource Windows di `.syso`, sertakan sendiri manifest itu di tabel tersebut.
+
 ## Perintah
 
 Kirim program baris perintah bersama aplikasi, masing-masing dari paket main Go:

@@ -48,6 +48,8 @@ windows:
 - 卸载会删除 `desktop.SetLaunchAtLogin` 写的登录启动项；安装新版本时会保留。
 - 卸载默认保留应用数据。要删除特定文件或整个目录，请在 `windows.remove_on_uninstall` 中列出相对于 `%APPDATA%\<id>` 的路径。请使用正斜杠，不能包含通配符、盘符或 `..`。已注册的卸载程序会在 `before_uninstall` 之后删除这些条目，使用 `/S` 时也会删除。升级以及留在旧安装目录中的卸载程序不会动这些条目。
 
+Windows 构建和 `nsgo dev` 会嵌入一个清单，用于 Common Controls 6 和 PerMonitorV2 DPI 感知。如果你的应用在 `.syso` 中提供 Windows 资源表，请自行把清单加入该表。
+
 ## 命令
 
 随应用发布命令行程序，每个来自一个 Go main 包：

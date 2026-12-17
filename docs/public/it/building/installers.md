@@ -48,6 +48,8 @@ windows:
 - La disinstallazione rimuove la voce di accesso creata da `desktop.SetLaunchAtLogin`; l'installazione di una nuova versione la mantiene.
 - La disinstallazione conserva i dati dell'app per impostazione predefinita. Per eliminare file specifici o intere cartelle, elenca i percorsi relativi a `%APPDATA%\<id>` in `windows.remove_on_uninstall`. Usa barre in avanti, senza caratteri jolly, lettere di unità o `..`. Il disinstallatore registrato rimuove queste voci dopo `before_uninstall`, anche con `/S`. Gli aggiornamenti e i disinstallatori rimasti in una cartella di installazione precedente non le toccano.
 
+Le compilazioni di Windows e `nsgo dev` incorporano un manifest per Common Controls 6 e la consapevolezza DPI di PerMonitorV2. Se la tua app fornisce una tabella di risorse di Windows in un `.syso`, includi tu stesso il manifest in quella tabella.
+
 ## Comandi
 
 Distribuisci programmi da riga di comando accanto all'app, ognuno da un package main Go:

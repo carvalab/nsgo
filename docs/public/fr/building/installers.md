@@ -48,6 +48,8 @@ windows:
 - La désinstallation supprime l'entrée d'ouverture de session créée par `desktop.SetLaunchAtLogin` ; l'installation d'une nouvelle version la garde.
 - La désinstallation conserve les données de l'application par défaut. Pour supprimer des fichiers précis ou des répertoires entiers, indiquez des chemins relatifs à `%APPDATA%\<id>` dans `windows.remove_on_uninstall`. Utilisez des barres obliques, sans caractères génériques, lettres de lecteur ni `..`. Le désinstalleur enregistré supprime ces entrées après `before_uninstall`, même avec `/S`. Les mises à jour et les désinstalleurs laissés dans un dossier d'installation précédent n'y touchent pas.
 
+Les compilations Windows et `nsgo dev` embarquent un manifeste pour Common Controls 6 et la prise en charge DPI PerMonitorV2. Si votre application fournit une table de ressources Windows dans un `.syso`, incluez vous-même le manifeste dans cette table.
+
 ## Commandes
 
 Livrez des programmes en ligne de commande à côté de l'application, chacun depuis un package main Go :

@@ -48,6 +48,8 @@ windows:
 - 제거하면 `desktop.SetLaunchAtLogin`이 만든 로그인 항목이 삭제되고, 새 버전을 설치할 때는 유지됩니다.
 - 제거는 기본적으로 앱 데이터를 유지합니다. 특정 파일이나 폴더 전체를 삭제하려면 `%APPDATA%\<id>` 기준 상대 경로를 `windows.remove_on_uninstall`에 나열하세요. 슬래시(`/`)를 사용하고, 와일드카드, 드라이브 문자, `..`는 쓰지 마세요. 등록된 제거 프로그램은 `/S`일 때도 `before_uninstall` 뒤에 이 항목들을 삭제합니다. 업그레이드와 이전 설치 폴더에 남은 제거 프로그램은 이 항목들을 건드리지 않습니다.
 
+Windows 빌드와 `nsgo dev`는 Common Controls 6 및 PerMonitorV2 DPI 인식을 위한 매니페스트를 임베드합니다. 앱이 `.syso`에서 Windows 리소스 테이블을 제공하면 그 테이블에 매니페스트를 직접 포함하세요.
+
 ## 명령
 
 앱과 함께 명령줄 프로그램을 배포합니다. 각각 Go main 패키지로 빌드합니다.

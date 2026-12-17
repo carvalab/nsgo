@@ -48,6 +48,8 @@ windows:
 - Die Deinstallation entfernt den Anmeldeeintrag, den `desktop.SetLaunchAtLogin` angelegt hat; die Installation einer neuen Version behält ihn.
 - Die Deinstallation behält App-Daten standardmäßig. Um bestimmte Dateien oder ganze Ordner zu löschen, liste Pfade relativ zu `%APPDATA%\<id>` in `windows.remove_on_uninstall` auf. Verwende Schrägstriche, ohne Platzhalter, Laufwerksbuchstaben oder `..`. Das registrierte Deinstallationsprogramm entfernt diese Einträge nach `before_uninstall`, auch mit `/S`. Upgrades und Deinstallationsprogramme, die in einem früheren Installationsordner zurückblieben, lassen sie unberührt.
 
+Windows-Builds und `nsgo dev` betten ein Manifest für Common Controls 6 und PerMonitorV2-DPI-Awareness ein. Wenn deine App eine Windows-Ressourcentabelle in einer `.syso`-Datei bereitstellt, nimm das Manifest selbst in diese Tabelle auf.
+
 ## Befehle
 
 Liefere Kommandozeilenprogramme neben der App aus, jedes aus einem Go-main-Paket:

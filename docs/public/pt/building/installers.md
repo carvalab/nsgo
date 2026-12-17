@@ -48,6 +48,8 @@ windows:
 - A desinstalação remove a entrada de login criada por `desktop.SetLaunchAtLogin`; instalar uma nova versão a mantém.
 - A desinstalação mantém os dados do app por padrão. Para excluir arquivos específicos ou diretórios inteiros, liste caminhos relativos a `%APPDATA%\<id>` em `windows.remove_on_uninstall`. Use barras normais, sem curingas, letras de unidade ou `..`. O desinstalador registrado remove essas entradas depois de `before_uninstall`, mesmo com `/S`. Atualizações e desinstaladores deixados em uma pasta de instalação anterior não as alteram.
 
+As compilações do Windows e `nsgo dev` embutem um manifesto para Common Controls 6 e reconhecimento de DPI PerMonitorV2. Se o app fornece uma tabela de recursos do Windows em um `.syso`, inclua você mesmo o manifesto nessa tabela.
+
 ## Comandos
 
 Entregue programas de linha de comando junto com o app, cada um a partir de um pacote main Go:

@@ -48,6 +48,8 @@ windows:
 - 解除安裝會刪除 `desktop.SetLaunchAtLogin` 寫的登入啟動項；安裝新版本時會保留。
 - 解除安裝預設保留應用程式資料。要刪除特定檔案或整個目錄，請在 `windows.remove_on_uninstall` 中列出相對於 `%APPDATA%\<id>` 的路徑。請使用正斜線，不能包含萬用字元、磁碟機代號或 `..`。已註冊的解除安裝程式會在 `before_uninstall` 之後刪除這些項目，使用 `/S` 時也會刪除。升級以及留在舊安裝目錄中的解除安裝程式不會動這些項目。
 
+Windows 建置和 `nsgo dev` 會嵌入清單，用於 Common Controls 6 和 PerMonitorV2 DPI 感知。如果你的應用程式在 `.syso` 中提供 Windows 資源表，請自行將清單加入該表。
+
 ## 命令
 
 隨應用程式發佈命令列程式，每個來自一個 Go main 套件：
