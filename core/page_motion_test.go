@@ -241,3 +241,43 @@ func TestScreenFadeFadesThePageWithoutSharedMotion(t *testing.T) {
 		t.Fatal(*events)
 	}
 }
+
+func TestScreenSharedSkipsASourceOutOfAnOuterOrHorizontalScroll(t *testing.T) {
+	cases := map[string]Node{
+		// The source shows in its own horizontal scroll, which the outer scroll hides.
+		"outer": Scroll{TestID: "scroll", Style: Style{Width: Pt(300), Height: Pt(200)}, Children: []Node{
+			View{Style: Style{Height: Pt(400), FlexShrink: NoShrink}},
+			Scroll{Horizontal: true, Style: Style{Width: Pt(300), Height: Pt(40), FlexShrink: NoShrink}, Children: []Node{
+				View{TestID: "source", MatchID: "card", Style: Style{Width: Pt(80), Height: Pt(40), FlexShrink: NoShrink}},
+			}},
+		}},
+		"horizontal": Scroll{TestID: "scroll", Horizontal: true, Style: Style{Width: Pt(300), Height: Pt(40)}, Children: []Node{
+			View{Style: Style{Width: Pt(400), FlexShrink: NoShrink}},
+			View{TestID: "source", MatchID: "card", Style: Style{Width: Pt(80), Height: Pt(40), FlexShrink: NoShrink}},
+		}},
+	}
+	for name, source := range cases {
+		t.Run(name, func(t *testing.T) {
+			var pushed *Signal[bool]
+			h := newPhone(t, Environment{OS: OSWindows}, func(cx *Scope) Node {
+				pushed = NewSignal(cx, false)
+				return heroPage(pushed, source)
+			})
+			h.commit()
+			pushed.Set(true)
+			h.commit()
+			if hero := h.find("destination"); hero.anim != nil && hero.anim.page != nil {
+				t.Fatalf("a hero whose source is scrolled out of view flew: %+v", hero.anim.page)
+			}
+		})
+	}
+}
+
+func TestScreenFadeLeavesANativeIOSPageToUIKit(t *testing.T) {
+	h, pushed, _ := motionStack(t, phone, ScreenFade)
+	pushed.Set(true)
+	h.commit()
+	if page := h.find("detail"); page.anim != nil && page.anim.page != nil && page.anim.page.Opacity != nil {
+		t.Fatal("the core faded a page that UIKit already fades")
+	}
+}
