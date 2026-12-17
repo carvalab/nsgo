@@ -3,6 +3,7 @@
 package apple
 
 import (
+	"math"
 	"slices"
 	"structs"
 	"sync"
@@ -15,11 +16,13 @@ import (
 // Run delegates size inline attachments. NSGo draws span backgrounds and decorations from the positioned CoreText lines.
 
 var (
-	ctRunDelegateCreate     func(callbacks *runDelegateCallbacks, refCon uintptr) uintptr
-	ctFontGetXHeight        func(uintptr) float64
-	ctFontGetUnderlineThick func(uintptr) float64
-	ctFontGetUnderlinePos   func(uintptr) float64
-	cgContextSetLineDash    func(ctx uintptr, phase float64, lengths *float64, count uintptr)
+	ctRunDelegateCreate             func(callbacks *runDelegateCallbacks, refCon uintptr) uintptr
+	ctFontGetXHeight                func(uintptr) float64
+	ctFontGetUnderlineThick         func(uintptr) float64
+	ctFontGetUnderlinePos           func(uintptr) float64
+	ctFontGetGlyphsForCharacters    func(font uintptr, chars, glyphs *uint16, count int) bool
+	ctFontGetBoundingRectsForGlyphs func(font uintptr, orientation uint32, glyphs *uint16, rects *CGRect, count int) CGRect
+	cgContextSetLineDash            func(ctx uintptr, phase float64, lengths *float64, count uintptr)
 
 	attrRunDelegate uintptr
 )
@@ -30,6 +33,8 @@ func loadInline(ct, cg uintptr) {
 	reg(&ctFontGetXHeight, ct, "CTFontGetXHeight")
 	reg(&ctFontGetUnderlineThick, ct, "CTFontGetUnderlineThickness")
 	reg(&ctFontGetUnderlinePos, ct, "CTFontGetUnderlinePosition")
+	reg(&ctFontGetGlyphsForCharacters, ct, "CTFontGetGlyphsForCharacters")
+	reg(&ctFontGetBoundingRectsForGlyphs, ct, "CTFontGetBoundingRectsForGlyphs")
 	reg(&cgContextSetLineDash, cg, "CGContextSetLineDash")
 	attrRunDelegate = constant(ct, "kCTRunDelegateAttributeName")
 	delegateCallbacks = runDelegateCallbacks{
@@ -107,6 +112,107 @@ type decoration struct {
 	// ascent and descent bound a background; offset is a strike's height
 	// above the baseline and thickness its width.
 	ascent, descent, offset, thickness float64
+	// underline marks an underline; place() takes its offset and thickness
+	// from the fonts of the line's runs, with textStyle's offset and thickness.
+	underline bool
+	textStyle driver.TextStyle
+}
+
+// latinDescenders caches, by CTFont, how far the ink of g j p q y in that
+// font reaches below the baseline. The cache retains each font so its
+// address cannot be reused while the entry lives.
+var latinDescenders struct {
+	sync.Mutex
+	byFont map[uintptr]float64
+}
+
+// latinDescender returns how far the ink of g j p q y in font reaches below
+// the baseline, 0 when the font has none of them, as a color emoji font.
+func latinDescender(font uintptr) float64 {
+	if font == 0 {
+		return 0
+	}
+	latinDescenders.Lock()
+	if d, ok := latinDescenders.byFont[font]; ok {
+		latinDescenders.Unlock()
+		return d
+	}
+	latinDescenders.Unlock()
+	d := measureLatinDescender(font)
+	latinDescenders.Lock()
+	defer latinDescenders.Unlock()
+	if latinDescenders.byFont == nil {
+		latinDescenders.byFont = make(map[uintptr]float64, 16)
+	}
+	if kept, ok := latinDescenders.byFont[font]; ok {
+		return kept
+	}
+	if len(latinDescenders.byFont) >= 256 {
+		for f := range latinDescenders.byFont {
+			Release(f)
+		}
+		clear(latinDescenders.byFont)
+	}
+	Retain(font)
+	latinDescenders.byFont[font] = d
+	return d
+}
+
+// measureLatinDescender measures the ink of g j p q y in font from its glyph
+// bounding rects, in font space (y up), a character the font lacks mapping to
+// glyph 0 whose rect is skipped.
+func measureLatinDescender(font uintptr) float64 {
+	chars := [5]uint16{'g', 'j', 'p', 'q', 'y'}
+	var glyphs [5]uint16
+	var rects [5]CGRect
+	ctFontGetGlyphsForCharacters(font, &chars[0], &glyphs[0], len(chars))
+	// kCTFontOrientationHorizontal is 1.
+	ctFontGetBoundingRectsForGlyphs(font, 1, &glyphs[0], &rects[0], len(glyphs))
+	deepest := 0.0
+	for i, g := range glyphs {
+		if g != 0 {
+			deepest = max(deepest, -rects[i].Origin.Y)
+		}
+	}
+	return deepest
+}
+
+// spanUnderline returns the middle above the baseline and the thickness of
+// underline decoration d over UTF-16 range a..b of line, whose runs' string
+// ranges start at line-local offsets: the lowest top and the thickest line
+// among the fonts of the runs it crosses, each with the ink of g j p q y as
+// its descender, so a line in several fonts stays level.
+func spanUnderline(line uintptr, a, b int, d decoration) (offset, thickness float64) {
+	st := d.textStyle
+	runs := ctLineGetGlyphRuns(line)
+	found := false
+	top := math.Inf(-1)
+	thickest := 0.0
+	for k := range cfArrayGetCount(runs) {
+		run := cfArrayGetValueAtIndex(runs, k)
+		sr := ctRunGetStringRange(run)
+		if sr.Location+sr.Length <= a || sr.Location >= b {
+			continue
+		}
+		font := cfDictionaryGetValue(ctRunGetAttributes(run), attrFont)
+		if font == 0 {
+			continue
+		}
+		t := max(ctFontGetUnderlineThick(font), 1)
+		if st.DecorationThickness > 0 {
+			t = float64(st.DecorationThickness)
+		}
+		runTop := st.UnderlineTop(-ctFontGetUnderlinePos(font)-t/2, t, latinDescender(font))
+		if !found || runTop > top {
+			top = runTop
+		}
+		thickest = max(thickest, t)
+		found = true
+	}
+	if !found {
+		return d.offset, d.thickness
+	}
+	return float64(st.BaselineShift) - top - thickest/2, thickest
 }
 
 // decorations lists what t's spans draw besides glyphs, in UTF-16
@@ -165,7 +271,9 @@ func decorations(t *driver.AttributedText, toUTF16 []int) []decoration {
 			out = append(out, d)
 		}
 		if under {
-			top := r.style.UnderlineTop(-ctFontGetUnderlinePos(f)-d.thickness/2, d.thickness, d.descent)
+			d.underline = true
+			d.textStyle = r.style
+			top := r.style.UnderlineTop(-ctFontGetUnderlinePos(f)-d.thickness/2, d.thickness, latinDescender(f))
 			d.offset = float64(r.style.BaselineShift) - top - d.thickness/2
 			out = append(out, d)
 		}
@@ -197,6 +305,10 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 			if a >= b {
 				continue
 			}
+			offset, thickness := d.offset, d.thickness
+			if d.underline {
+				offset, thickness = spanUnderline(line, a-bases[i], b-bases[i], d)
+			}
 			var segs [][2]float64
 			if line == l.truncated && l.ellipsized {
 				segs = truncatedLineSegments(line, a-bases[i], b-bases[i])
@@ -221,7 +333,7 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 					continue
 				}
 				if d.strike {
-					l.over = append(l.over, box{rect: Rect(left, o.Y-d.offset-d.thickness/2, w, d.thickness),
+					l.over = append(l.over, box{rect: Rect(left, o.Y-offset-thickness/2, w, thickness),
 						color: d.color, style: d.style})
 					continue
 				}
