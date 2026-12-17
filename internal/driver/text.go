@@ -406,6 +406,26 @@ func DecorationDashes(width, thickness float64) (dash, gap float64) {
 	return dash, narrow
 }
 
+// DecorationStrokes calls stroke with each run of pieces, in drawing order, that makes one decoration line, with the line's left and right edges: pieces of one key side by side, as the runs a span's text is drawn in when it takes several fonts, make one line, so its dashes run on across them. key gives a piece's key and its left and right edges.
+func DecorationStrokes[T any, K comparable](pieces []T, key func(T) (K, float64, float64), stroke func([]T, float64, float64)) {
+	// Runs are laid side by side; a little room for rounding.
+	const touch = 0.5
+	for i := 0; i < len(pieces); {
+		k, left, right := key(pieces[i])
+		j := i + 1
+		for ; j < len(pieces); j++ {
+			next, l, r := key(pieces[j])
+			// After it or, right to left, before it.
+			if next != k || (math.Abs(l-right) > touch && math.Abs(r-left) > touch) {
+				break
+			}
+			left, right = min(left, l), max(right, r)
+		}
+		stroke(pieces[i:j], left, right)
+		i = j
+	}
+}
+
 // TextStyle is resolved text style: nothing in it is unset.
 type TextStyle struct {
 	Font  Font

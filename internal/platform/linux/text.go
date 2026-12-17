@@ -1300,8 +1300,11 @@ func (w *window) fontLinesLocked(f driver.Font, ui string) lineMetrics {
 // box's top left, width and thickness.
 type decorationLine struct {
 	x, y, w, t float64
-	color      driver.Color
-	style      driver.TextDecorationStyle
+	// wholeX and wholeW bound the line its dashes are laid out over, when a
+	// span's text in several fonts makes one line; zero draws its own.
+	wholeX, wholeW float64
+	color          driver.Color
+	style          driver.TextDecorationStyle
 }
 
 // placeDecorations draws underlines and custom strikethroughs, including all visible strokes in text with hidden spans.
@@ -1341,7 +1344,8 @@ func (p *preparedText) placeDecorations(l *textLayout) {
 		from := int(*(*int32)(unsafe.Add(cPointer(line), 8)))
 		to := from + int(*(*int32)(unsafe.Add(cPointer(line), 12)))
 		baseline := float64(fromPango(pangoLayoutIterGetBaseline(iter)))
-		for _, r := range runs {
+		var pieces []decoPiece
+		for ri, r := range runs {
 			a, b := max(r.start, from), min(r.end, to, len(p.text))
 			for b > a && blank(p.text[b-1]) {
 				b--
@@ -1389,10 +1393,13 @@ func (p *preparedText) placeDecorations(l *textLayout) {
 				}
 				for _, d := range placed {
 					d.x, d.w = x0, x1-x0
-					l.over = append(l.over, d)
+					pieces = append(pieces, decoPiece{d, ri})
 				}
 			}
 			gFree(ranges)
+		}
+		if len(pieces) > 0 {
+			l.appendDecorations(pieces)
 		}
 		if pangoLayoutIterNextLine(iter) == 0 {
 			break
@@ -1471,11 +1478,17 @@ func (d decorationLine) draw(cr uintptr, x, y float64) {
 		cairoFill(cr)
 	case driver.DecorationDotted, driver.DecorationDashed:
 		dash := [2]float64{t, t}
+		phase := 0.0
 		if d.style == driver.DecorationDashed {
-			dash[0], dash[1] = driver.DecorationDashes(d.w, t)
+			whole, left := d.w, d.x
+			if d.wholeW > 0 {
+				whole, left = d.wholeW, d.wholeX
+			}
+			dash[0], dash[1] = driver.DecorationDashes(whole, t)
+			phase = d.x - left
 		}
 		cairoSetLineWidth(cr, t)
-		cairoSetDash(cr, &dash[0], 2, 0)
+		cairoSetDash(cr, &dash[0], 2, phase)
 		cairoMoveTo(cr, x0, mid)
 		cairoLineTo(cr, x1, mid)
 		cairoStroke(cr)

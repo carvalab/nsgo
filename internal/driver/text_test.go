@@ -23,6 +23,36 @@ func TestDecorationDashes(t *testing.T) {
 		}
 	}
 }
+func TestDecorationStrokes(t *testing.T) {
+	type piece struct {
+		key         int
+		left, right float64
+	}
+	strokes := func(pieces []piece) [][3]float64 {
+		var out [][3]float64
+		DecorationStrokes(pieces,
+			func(p piece) (int, float64, float64) { return p.key, p.left, p.right },
+			func(run []piece, left, right float64) { out = append(out, [3]float64{float64(len(run)), left, right}) })
+		return out
+	}
+	check := func(name string, pieces []piece, want [][3]float64) {
+		t.Helper()
+		got := strokes(pieces)
+		if !slices.EqualFunc(got, want, func(a, b [3]float64) bool { return a == b }) {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+	// Span 1 in two fonts, span 2, then span 1 again past a gap (on
+	// the other side of a right-to-left word) in two runs a rounding
+	// apart.
+	check("pieces", []piece{{1, 0, 20}, {1, 20, 35.5}, {2, 35.5, 50}, {1, 60, 70}, {1, 70.2, 80}},
+		[][3]float64{{2, 0, 35.5}, {1, 35.5, 50}, {2, 60, 80}})
+	// Right to left: the runs come from the right.
+	check("right to left", []piece{{1, 30, 50}, {1, 10, 30}, {1, 0, 9}},
+		[][3]float64{{2, 10, 50}, {1, 0, 9}})
+	check("empty", nil, nil)
+}
+
 func TestUnderlineTop(t *testing.T) {
 	style := TextStyle{}
 	if got := style.UnderlineTop(1, 1, 4); got != 5 {
