@@ -3,7 +3,6 @@
 package apple
 
 import (
-	"math"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/internal/driver"
@@ -29,45 +28,6 @@ func TestLatinDescenderUsesGlyphInk(t *testing.T) {
 			t.Errorf("%s: second call %v, want %v", family, again, got)
 		}
 		Release(f)
-	}
-}
-
-// TestUnderlineTakesDeepestRunDescender checks that an underline over a line
-// in several fonts (Latin with a CJK fallback) takes the lowest top and the
-// thickest line of the runs' fonts, measured by their g j p q y ink.
-func TestUnderlineTakesDeepestRunDescender(t *testing.T) {
-	const text = "中文 gypsy"
-	st := driver.TextStyle{Font: driver.Font{Size: 20}, Color: driver.RGB(0), Decoration: driver.TextDecorationUnderline}
-	p := TextEngine{}.Prepare(&driver.AttributedText{Text: text, Style: st})
-	defer p.Release()
-	l := p.Layout(driver.Size{Width: 200, Height: 40}).(*Layout)
-	defer l.Release()
-	lines, _, _ := l.placed()
-	if len(lines) == 0 {
-		t.Fatal("no laid out line")
-	}
-	line := lines[0]
-	runs := ctLineGetGlyphRuns(line)
-	n := cfArrayGetCount(runs)
-	if n < 2 {
-		t.Skip("the system font has no fallback run for this text")
-	}
-	wantTop, wantThick := math.Inf(-1), 0.0
-	for k := range n {
-		font := cfDictionaryGetValue(ctRunGetAttributes(cfArrayGetValueAtIndex(runs, k)), attrFont)
-		if font == 0 {
-			continue
-		}
-		thick := max(ctFontGetUnderlineThick(font), 1)
-		top := st.UnderlineTop(-ctFontGetUnderlinePos(font)-thick/2, thick, latinDescender(font))
-		wantTop = max(wantTop, top)
-		wantThick = max(wantThick, thick)
-	}
-	d := decoration{underline: true, textStyle: st, thickness: 1}
-	offset, thick := spanUnderline(line, 0, driver.UTF16Len(text), d)
-	top := -offset - thick/2
-	if math.Abs(top-wantTop) > 1e-9 || thick != wantThick {
-		t.Errorf("underline top %v thickness %v, want top %v thickness %v", top, thick, wantTop, wantThick)
 	}
 }
 

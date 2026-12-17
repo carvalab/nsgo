@@ -3,7 +3,6 @@
 package apple
 
 import (
-	"math"
 	"slices"
 	"structs"
 	"sync"
@@ -177,23 +176,34 @@ func measureLatinDescender(font uintptr) float64 {
 	return deepest
 }
 
-// spanUnderline returns the middle above the baseline and the thickness of
-// underline decoration d over UTF-16 range a..b of line, whose runs' string
-// ranges start at line-local offsets: the lowest top and the thickest line
-// among the fonts of the runs it crosses, each with the ink of g j p q y as
-// its descender, so a line in several fonts stays level.
-func spanUnderline(line uintptr, a, b int, d decoration) (offset, thickness float64) {
+// underlineRunSpan is one run's part of an underline over [start, end),
+// global UTF-16 offsets, with the top edge below the baseline and thickness
+// joinUnderlines gives it, and whether it takes the default underline.
+type underlineRunSpan struct {
+	start, end     int
+	top, thickness float64
+	defaultPos     bool
+}
+
+// underlineRuns returns the runs of line crossing underline decoration d over
+// global UTF-16 range [a, b), with the line's run string ranges starting at
+// base: each run measures its own font's underline, then joinUnderlines gives
+// neighboring default runs one line.
+func underlineRuns(line uintptr, a, b, base int, d decoration) []underlineRunSpan {
 	st := d.textStyle
+	_, explicitOffset := st.UnderlineOffset.Points()
+	defaultPos := !explicitOffset && st.DecorationThickness <= 0
 	runs := ctLineGetGlyphRuns(line)
-	found := false
-	top := math.Inf(-1)
-	thickest := 0.0
+	var spans []underlineRunSpan
+	var joined []underlineRun
 	for k := range cfArrayGetCount(runs) {
 		run := cfArrayGetValueAtIndex(runs, k)
 		sr := ctRunGetStringRange(run)
-		if sr.Location+sr.Length <= a || sr.Location >= b {
+		start, end := sr.Location+base, sr.Location+sr.Length+base
+		if end <= a || start >= b {
 			continue
 		}
+		start, end = max(start, a), min(end, b)
 		font := cfDictionaryGetValue(ctRunGetAttributes(run), attrFont)
 		if font == 0 {
 			continue
@@ -202,17 +212,15 @@ func spanUnderline(line uintptr, a, b int, d decoration) (offset, thickness floa
 		if st.DecorationThickness > 0 {
 			t = float64(st.DecorationThickness)
 		}
-		runTop := st.UnderlineTop(-ctFontGetUnderlinePos(font)-t/2, t, latinDescender(font))
-		if !found || runTop > top {
-			top = runTop
-		}
-		thickest = max(thickest, t)
-		found = true
+		top := st.UnderlineTop(-ctFontGetUnderlinePos(font)-t/2, t, latinDescender(font))
+		spans = append(spans, underlineRunSpan{start: start, end: end, defaultPos: defaultPos})
+		joined = append(joined, underlineRun{top: top, thickness: t, style: int(st.DecorationStyle), defaultPos: defaultPos})
 	}
-	if !found {
-		return d.offset, d.thickness
+	tops, thicknesses := joinUnderlines(joined)
+	for i := range spans {
+		spans[i].top, spans[i].thickness = tops[i], thicknesses[i]
 	}
-	return float64(st.BaselineShift) - top - thickest/2, thickest
+	return spans
 }
 
 // decorations lists what t's spans draw besides glyphs, in UTF-16
@@ -305,9 +313,47 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 			if a >= b {
 				continue
 			}
-			offset, thickness := d.offset, d.thickness
+			o := baselines[i]
+			runSpans := []underlineRunSpan(nil)
 			if d.underline {
-				offset, thickness = spanUnderline(line, a-bases[i], b-bases[i], d)
+				runSpans = underlineRuns(line, a, b, bases[i], d)
+			}
+			offset, thickness := d.offset, d.thickness
+			if len(runSpans) > 0 {
+				top, thick := runSpans[0].top, runSpans[0].thickness
+				for _, rs := range runSpans[1:] {
+					top, thick = max(top, rs.top), max(thick, rs.thickness)
+				}
+				offset, thickness = float64(d.textStyle.BaselineShift)-top-thick/2, thick
+			}
+			if len(runSpans) > 0 && !runSpans[0].defaultPos {
+				// A run with an explicit offset or thickness keeps its own.
+				for _, rs := range runSpans {
+					var segs [][2]float64
+					if line == l.truncated && l.ellipsized {
+						segs = truncatedLineSegments(line, rs.start-bases[i], rs.end-bases[i])
+					} else {
+						x0 := ctLineOffsetForIndex(line, rs.start-bases[i], nil)
+						x1 := ctLineOffsetForIndex(line, rs.end-bases[i], nil)
+						if x1 < x0 {
+							x0, x1 = x1, x0
+						}
+						if x1 > x0 {
+							segs = [][2]float64{{x0, x1}}
+						}
+					}
+					for _, seg := range segs {
+						left, right := o.X+seg[0], o.X+seg[1]
+						if line == l.truncated && l.clip > 0 {
+							left, right = max(left, 0), min(right, l.clip)
+						}
+						if w := right - left; w > 0 {
+							l.over = append(l.over, box{rect: Rect(left, o.Y-float64(d.textStyle.BaselineShift)+rs.top, w, rs.thickness),
+								color: d.color, style: d.style})
+						}
+					}
+				}
+				continue
 			}
 			var segs [][2]float64
 			if line == l.truncated && l.ellipsized {
@@ -322,7 +368,6 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 					segs = [][2]float64{{x0, x1}}
 				}
 			}
-			o := baselines[i]
 			for _, seg := range segs {
 				left, right := o.X+seg[0], o.X+seg[1]
 				if line == l.truncated && l.clip > 0 {
