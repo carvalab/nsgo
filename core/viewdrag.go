@@ -241,8 +241,8 @@ func (t *Tree) moveViewDrag(d *viewDrag, over bool) {
 		return
 	}
 	var next *node
-	for n := t.hitLeaf(d.at); n != nil; n = n.nativeParent() {
-		if n.drop == nil || n.drop.drop == nil || !n.alive() || !t.labelActive(n) {
+	for n := t.hitLeafAt(d.at); n != nil; n = n.nativeParent() {
+		if n.drop == nil || n.drop.drop == nil || !n.alive() || n.props.Disabled || !t.labelActive(n) {
 			continue
 		}
 		if fn := n.drop.accepts; fn != nil {

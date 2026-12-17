@@ -131,3 +131,66 @@ func TestViewDragHeldEdgeAndCancel(t *testing.T) {
 	}
 	h.tree.Dispatch(driver.Event{Kind: driver.EventViewDrag, ID: id, Phase: GestureCancelled})
 }
+
+func TestViewDragSkipsDisabledTarget(t *testing.T) {
+	var events []string
+	record := func(name string) func(DragEvent) {
+		return func(DragEvent) { events = append(events, name) }
+	}
+	h := newHost(t, Size{Width: 200, Height: 200}, func(cx *Scope) Node {
+		return View{Children: []Node{
+			View{TestID: "source", Style: Style{Height: Pt(40)}, DragValue: "film"},
+			View{TestID: "outer", Style: Style{Height: Pt(100)},
+				OnDragEnter: record("outer-enter"), OnDragOver: record("outer-over"),
+				OnDragLeave: record("outer-leave"), OnDrop: record("outer-drop"),
+				Children: []Node{
+					View{TestID: "inner", Disabled: func() bool { return true }, Style: Style{Height: Pt(50)},
+						OnDragEnter: record("inner-enter"), OnDragOver: record("inner-over"),
+						OnDragLeave: record("inner-leave"), OnDrop: record("inner-drop")},
+				}},
+		}}
+	})
+	h.commit()
+	h.tree.Dispatch(finger(GestureBegan, Point{X: 20, Y: 20}, 0))
+	h.tree.Dispatch(finger(GestureChanged, Point{X: 20, Y: 60}, 10))
+	h.tree.Dispatch(finger(GestureEnded, Point{X: 20, Y: 60}, 20))
+	h.commit()
+	if !slices.Equal(events, []string{"outer-enter", "outer-over", "outer-drop"}) {
+		t.Fatalf("events = %v", events)
+	}
+}
+
+func TestViewDragEscapeCancelsWithoutPreview(t *testing.T) {
+	var events []string
+	h := newHost(t, Size{Width: 200, Height: 200}, func(cx *Scope) Node {
+		return View{Children: []Node{
+			View{TestID: "source", Style: Style{Height: Pt(40)}, DragValue: "film"},
+			View{TestID: "dest", Style: Style{Height: Pt(100)},
+				OnDragEnter: func(DragEvent) { events = append(events, "enter") },
+				OnDragLeave: func(DragEvent) { events = append(events, "leave") },
+				OnDrop:      func(DragEvent) { events = append(events, "drop") }},
+		}}
+	})
+	h.commit()
+	h.tree.Dispatch(finger(GestureBegan, Point{X: 20, Y: 20}, 0))
+	h.tree.Dispatch(finger(GestureChanged, Point{X: 20, Y: 60}, 10))
+	h.commit()
+	if h.tree.drag == nil {
+		t.Fatal("drag did not start")
+	}
+	h.tree.Dispatch(driver.Event{Kind: driver.EventBack})
+	batch := h.commit()
+	if h.tree.drag != nil || !slices.Equal(events, []string{"enter", "leave"}) {
+		t.Fatalf("drag=%v events=%v", h.tree.drag, events)
+	}
+	for _, it := range batch.Items {
+		if it.Kind == driver.ItemBackUnhandled {
+			t.Fatal("Escape leaked to the app")
+		}
+	}
+	h.tree.Dispatch(finger(GestureEnded, Point{X: 20, Y: 60}, 20))
+	h.commit()
+	if h.tree.drag != nil || !slices.Equal(events, []string{"enter", "leave"}) {
+		t.Fatalf("after release: events=%v", events)
+	}
+}
