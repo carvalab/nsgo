@@ -16,7 +16,7 @@ var uiaSiblingBuilds int
 
 // siblingsOf returns e's cached children, rebuilt only after a tree change.
 func (w *window) siblingsOf(e *uiaElement) *uiaSiblingList {
-	if e.part > 0 {
+	if e.part > 0 { // a canvas part shares its view's id and has no children
 		return nil
 	}
 	if list := w.uiaSiblings[e.id]; list != nil {
