@@ -841,25 +841,14 @@ func uiaNavigate(i *uiaIface, dir uintptr, out *unsafe.Pointer) uintptr {
 	case navParent:
 		to = e.parent()
 	case navFirst, navLast:
-		if kids := e.children(); len(kids) > 0 {
-			to = kids[0]
-			if dir == navLast {
-				to = kids[len(kids)-1]
-			}
+		list := e.w.siblingsOf(e)
+		to = list.first()
+		if dir == navLast {
+			to = list.last()
 		}
 	case navNext, navPrevious:
 		if p := e.parent(); p != nil {
-			kids := p.children()
-			for k, c := range kids {
-				if c != e {
-					continue
-				}
-				if dir == navNext && k+1 < len(kids) {
-					to = kids[k+1]
-				} else if dir == navPrevious && k > 0 {
-					to = kids[k-1]
-				}
-			}
+			to = e.w.sibling(p, e, dir == navNext)
 		}
 	}
 	if to != nil {

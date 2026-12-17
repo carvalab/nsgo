@@ -381,6 +381,9 @@ func (v *view) detach() {
 			p.children = slices.Delete(p.children, i, i+1)
 		}
 		v.parent = nil
+		if v.window != nil {
+			v.window.uiaSiblings = nil
+		}
 	}
 }
 
@@ -681,6 +684,8 @@ type window struct {
 	blockNative bool
 	// uia are the UI Automation elements made for the views (uia.go).
 	uia                map[uint64]*uiaElement
+	uiaSiblings        map[driver.NodeID]*uiaSiblingList
+	pendingUnparents   unparentBatch
 	inactive, blinking bool
 	surrogate          uint16
 	// The last press, for counting double and triple clicks.
@@ -1722,6 +1727,7 @@ func (w *window) apply(b *driver.MountBatch) {
 	w.devGeometry.Begin(b.GeometryVersion)
 	defer func() { w.devGeometry.End(); w.reportGeometry() }()
 	w.batch++
+	w.uiaSiblings = nil
 	var rescroll, loads, gpuConfigured, gpuResized, activeChanged []*view
 	var batchAnnounced map[string]bool
 	structure := false  // views came or went, for UI Automation
@@ -1735,6 +1741,9 @@ func (w *window) apply(b *driver.MountBatch) {
 	var focus []focusChange
 	for i := range b.Items {
 		it := &b.Items[i]
+		if it.Kind != driver.ItemRemove && it.Kind != driver.ItemDelete {
+			w.flushUnparents()
+		}
 		switch it.Kind {
 		case driver.ItemCreate:
 			structure = true
@@ -2129,19 +2138,10 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 			}
 		case driver.ItemRemove:
-			v.detach()
+			w.unparentLater(v)
 		case driver.ItemDelete:
-			w.animator.Forget(v.id)
-			w.forgetElements(v)
 			structure = true
-			isModal := v.kind == driver.KindModal
-			id := v.id
-			if !w.leave(v, lb) {
-				w.destroy(v)
-				if isModal && w.engine != nil {
-					w.engine.Dispatch(driver.Event{Kind: driver.EventModalDismissed, ID: id})
-				}
-			}
+			w.deleteView(v, lb)
 		case driver.ItemOverflow:
 			v.overflow, v.transformedKids = it.Frame, it.Transformed
 		case driver.ItemMatch:
@@ -2347,6 +2347,8 @@ func (w *window) apply(b *driver.MountBatch) {
 			w.zoomTo(v, it.Zoom(), it.Animated)
 		}
 	}
+	w.flushUnparents()
+	w.uiaSiblings = nil
 	if w.root != b.Root {
 		hoverDirty = true
 		w.redrawAll()
