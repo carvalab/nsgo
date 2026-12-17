@@ -1,6 +1,9 @@
 package richeditor
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestSearchStepsAndDecoratesAcrossMarks(t *testing.T) {
 	p := Search(SearchOptions{MatchClass: "match", ActiveMatchClass: "active"})
@@ -94,5 +97,74 @@ func TestSearchQueryAndReplacement(t *testing.T) {
 	set(SearchQuery{Text: "^", Regexp: true, Replace: "Prefix "})
 	if len(p.Decorations(v.State())) != 0 || !v.Run(ReplaceAll) || v.Text() != "Prefix 虎 猫咪 at-C AT-C c.t" {
 		t.Fatalf("empty match: %q", v.Text())
+	}
+}
+
+func searchParagraphSession(t *testing.T, text string, p *Plugin) *Session {
+	t.Helper()
+	return kitSession(t, SessionConfig{
+		JSON:    `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":` + strconv.Quote(text) + `}]}]}`,
+		Plugins: []*Plugin{p},
+	})
+}
+
+func TestSearchQueryLiteralAndUnquote(t *testing.T) {
+	p := Search(SearchOptions{})
+	found := func(text string, q SearchQuery) int {
+		v := searchParagraphSession(t, text, p)
+		v.Dispatch(SetSearchState(v.State().Tr(), q, nil))
+		return len(SearchStateOf(v.State()).Matches)
+	}
+	if got := found("a\nb", SearchQuery{Text: `a\nb`}); got != 1 {
+		t.Errorf("\\n matched %d, want 1", got)
+	}
+	if got := found("a\nb", SearchQuery{Text: `a\nb`, Literal: true}); got != 0 {
+		t.Errorf("literal \\n matched %d, want 0", got)
+	}
+	if got := found("a\nb", SearchQuery{Text: `a\rb`}); got != 1 {
+		t.Errorf("\\r matched %d, want 1", got)
+	}
+	if got := found("a\nb", SearchQuery{Text: `a\rb`, Literal: true}); got != 0 {
+		t.Errorf("literal \\r matched %d, want 0", got)
+	}
+	if got := found("a\tb", SearchQuery{Text: `a\tb`}); got != 1 {
+		t.Errorf("\\t matched %d, want 1", got)
+	}
+	if got := found("a\tb", SearchQuery{Text: `a\tb`, Literal: true}); got != 0 {
+		t.Errorf("literal \\t matched %d, want 0", got)
+	}
+	if got := found(`a\b`, SearchQuery{Text: `a\\b`}); got != 1 {
+		t.Errorf("\\\\ matched %d, want 1", got)
+	}
+	if got := found(`a\b`, SearchQuery{Text: `a\\b`, Literal: true}); got != 0 {
+		t.Errorf("literal \\\\ matched %d, want 0", got)
+	}
+	if got := found(`a\b`, SearchQuery{Text: `a\b`, Literal: true}); got != 1 {
+		t.Errorf("literal query as written matched %d, want 1", got)
+	}
+	if got := found(`ab\`, SearchQuery{Text: `b\`}); got != 1 {
+		t.Errorf("trailing backslash matched %d, want 1", got)
+	}
+	// A regular expression is not unquoted, so `\\t` is a backslash and a t.
+	if got := found(`a\tb`, SearchQuery{Text: `\\t`, Regexp: true}); got != 1 {
+		t.Errorf("regexp \\\\t matched %d, want 1", got)
+	}
+}
+
+func TestSearchReplacementLiteralAndUnquote(t *testing.T) {
+	p := Search(SearchOptions{})
+	replace := func(literal bool) string {
+		v := searchParagraphSession(t, "x", p)
+		v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "x", Replace: `a\nb\rc\\d\`, Literal: literal}, nil))
+		if !v.Run(ReplaceAll) {
+			t.Fatal("replaceAll did not apply")
+		}
+		return v.State().Doc.TextContent()
+	}
+	if got, want := replace(false), "a\nb\rc\\d\\"; got != want {
+		t.Errorf("replacement = %q, want %q", got, want)
+	}
+	if got, want := replace(true), `a\nb\rc\\d\`; got != want {
+		t.Errorf("literal replacement = %q, want %q", got, want)
 	}
 }

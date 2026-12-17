@@ -18,6 +18,8 @@ type SearchOptions struct {
 type SearchQuery struct {
 	Text, Replace                    string
 	CaseSensitive, WholeWord, Regexp bool
+	// Literal reads Text and Replace as written: \n, \r, \t and \\ are not the characters they stand for.
+	Literal bool
 }
 
 // SearchRange is a half-open range of document positions, in UTF-16 units.
@@ -73,6 +75,12 @@ func Search(o SearchOptions) *Plugin {
 				if q := st.Query; q.Text != "" {
 					expr := q.Text
 					if !q.Regexp {
+						if !q.Literal {
+							expr = unquote(expr)
+						}
+						// Lines end with '\n' only: a pasted "\r\n" still finds the line breaks it was copied from.
+						expr = strings.ReplaceAll(expr, "\r\n", "\n")
+						expr = strings.ReplaceAll(expr, "\r", "\n")
 						expr = regexp.QuoteMeta(expr)
 					}
 					if !q.CaseSensitive {
@@ -130,6 +138,38 @@ func (st *SearchState) scan(doc *Node) {
 		st.scanRun(text.String(), start)
 		return false
 	})
+}
+
+// unquote reads \n, \r, \t and \\ as the characters they stand for.
+func unquote(text string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			out.WriteByte(text[i])
+			continue
+		}
+		if i+1 >= len(text) {
+			out.WriteByte('\\')
+			break
+		}
+		switch text[i+1] {
+		case 'n':
+			out.WriteByte('\n')
+			i++
+		case 'r':
+			out.WriteByte('\r')
+			i++
+		case 't':
+			out.WriteByte('\t')
+			i++
+		case '\\':
+			out.WriteByte('\\')
+			i++
+		default:
+			out.WriteByte('\\')
+		}
+	}
+	return out.String()
 }
 
 func wordBoundary(text string, at int) bool {
@@ -239,6 +279,9 @@ func replaceMatches(all bool) Command {
 		for i := hi - 1; i >= lo; i-- {
 			m := st.Matches[i]
 			replacement := st.Query.Replace
+			if !st.Query.Literal {
+				replacement = unquote(replacement)
+			}
 			if st.Query.Regexp {
 				c := st.captures[i]
 				replacement = string(st.re.ExpandString(nil, replacement, c.text, c.indices))
