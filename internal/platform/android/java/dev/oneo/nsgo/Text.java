@@ -578,16 +578,11 @@ final class Text {
             if (this.thickness > 0) thickness = this.thickness;
             thickness = Math.max(thickness, 1);
             // The app's offset is the line's top; Decoration's is its middle.
-            if (!Float.isNaN(underlineOffset)) {
-                under = underlineOffset + thickness / 2;
-            } else if (underline) {
-                Rect ink = new Rect();
-                measure.getTextBounds("gjpqy", 0, 5, ink);
-                float extra = decorationStyle == Protocol.DECORATION_WAVY || decorationStyle == Protocol.DECORATION_DOUBLE ? thickness : 0;
-                if (ink.bottom > 0) under = Math.max(under, ink.bottom + 1.5f * thickness + extra);
-            }
+            boolean autoUnder = underline && Float.isNaN(underlineOffset);
+            if (!Float.isNaN(underlineOffset)) under = underlineOffset + thickness / 2;
             int color = (decorationColor >>> 24) != 0 ? decorationColor : this.color;
-            return new Decoration(underline, lineThrough, decorationStyle, color, under - baselineShift, strike - baselineShift, thickness);
+            return new Decoration(underline, lineThrough, decorationStyle, color, under, strike, thickness,
+                    baselineShift, size, autoUnder);
         }
 
         /** The horizontal gravity of a text field. */
@@ -664,11 +659,16 @@ final class Text {
      * positive.
      */
     static final class Decoration {
-        final boolean underline, strike;
-        final int style, color;
-        final float under, through, thickness;
+        final boolean underline, strike, autoUnder;
+        final int style, color, shift;
+        final float under, through, thickness, sizePx;
 
         Decoration(boolean underline, boolean strike, int style, int color, float under, float through, float thickness) {
+            this(underline, strike, style, color, under, through, thickness, 0, 0, false);
+        }
+
+        Decoration(boolean underline, boolean strike, int style, int color, float under, float through, float thickness,
+                   int shift, float sizePx, boolean autoUnder) {
             this.underline = underline;
             this.strike = strike;
             this.style = style;
@@ -676,6 +676,9 @@ final class Text {
             this.under = under;
             this.through = through;
             this.thickness = thickness;
+            this.shift = shift;
+            this.sizePx = sizePx;
+            this.autoUnder = autoUnder;
         }
     }
 

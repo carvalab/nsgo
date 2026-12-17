@@ -60,6 +60,7 @@ public final class StaticLayout extends Layout {
     @Override public int getLineEnd(int line) { return lines[line].end; }
     @Override public int getLineVisibleEnd(int line) { return lines[line].end; }
     @Override public int getLineTop(int line) { return lines[line].top; }
+    public int getLineBottom(int line) { return lines[line].bottom; }
     @Override public int getLineBaseline(int line) { return lines[line].bottom; }
     @Override public float getLineLeft(int line) { return lines[line].left; }
     @Override public float getLineRight(int line) { return lines[line].right; }

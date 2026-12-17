@@ -25,6 +25,7 @@ public class StaticLayout extends Layout {
     public int getHeight() { return height; }
     public int getLineCount() { return lineCount; }
     public int getLineTop(int line) { return line * lineHeight; }
+    public int getLineBottom(int line) { return (line + 1) * lineHeight; }
     public int getLineStart(int line) { return 0; }
     public int getLineEnd(int line) { return text.length(); }
     public int getLineVisibleEnd(int line) { return text.length(); }

@@ -13,25 +13,38 @@ public class Canvas {
     public final List<RectF> drawnRects = new ArrayList<>();
     public final List<RectF> drawnPaths = new ArrayList<>();
     public final List<Boolean> drawnShadows = new ArrayList<>();
+    public final List<Float> drawnClipBottoms = new ArrayList<>();
     public int saveCount;
     public float tx, ty;
+    private final List<RectF> savedClips = new ArrayList<>();
+    private RectF currentClip;
+
+    private void rememberClip() {
+        drawnClipBottoms.add(currentClip == null ? Float.POSITIVE_INFINITY : currentClip.bottom);
+    }
 
     public int save() {
-        return saveCount++;
+        int token = saveCount++;
+        if (savedClips.size() <= token) {
+            savedClips.add(currentClip);
+        } else {
+            savedClips.set(token, currentClip);
+        }
+        return token;
     }
 
     public int saveLayer(RectF bounds, Paint paint) {
         saveLayers.add(bounds == null ? null : new RectF(bounds.left, bounds.top, bounds.right, bounds.bottom));
-        return saveCount++;
+        return save();
     }
 
     public int saveLayer(float left, float top, float right, float bottom, Paint paint) {
         saveLayers.add(new RectF(left, top, right, bottom));
-        return saveCount++;
+        return save();
     }
 
     public void restore() {
-        saveCount--;
+        restoreToCount(saveCount - 1);
         if (saveCount == 0) {
             tx = 0;
             ty = 0;
@@ -40,6 +53,7 @@ public class Canvas {
 
     public void restoreToCount(int count) {
         saveCount = count;
+        currentClip = count >= 0 && count < savedClips.size() ? savedClips.get(count) : null;
     }
 
     public void translate(float dx, float dy) {
@@ -48,13 +62,21 @@ public class Canvas {
     }
 
     public boolean clipRect(float left, float top, float right, float bottom) {
-        clips.add(new RectF(left + tx, top + ty, right + tx, bottom + ty));
+        RectF rect = new RectF(left + tx, top + ty, right + tx, bottom + ty);
+        clips.add(rect);
+        if (currentClip == null) {
+            currentClip = new RectF(rect.left, rect.top, rect.right, rect.bottom);
+        } else {
+            currentClip = new RectF(Math.max(currentClip.left, rect.left), Math.max(currentClip.top, rect.top),
+                    Math.min(currentClip.right, rect.right), Math.min(currentClip.bottom, rect.bottom));
+        }
         return true;
     }
 
     public void drawRect(float left, float top, float right, float bottom, Paint paint) {
         drawnRects.add(new RectF(left + tx, top + ty, right + tx, bottom + ty));
         drawnShadows.add(paint != null && paint.hasShadow);
+        rememberClip();
     }
 
     public void drawRect(RectF rect, Paint paint) {
@@ -70,12 +92,14 @@ public class Canvas {
         drawnRects.add(new RectF(Math.min(startX, stopX) + tx, Math.min(startY, stopY) - half + ty,
                 Math.max(startX, stopX) + tx, Math.max(startY, stopY) + half + ty));
         drawnShadows.add(paint != null && paint.hasShadow);
+        rememberClip();
     }
 
     public void drawPath(Path path, Paint paint) {
         if (path.maxX >= path.minX) {
             drawnPaths.add(new RectF(path.minX + tx, path.minY + ty, path.maxX + tx, path.maxY + ty));
             drawnShadows.add(paint != null && paint.hasShadow);
+            rememberClip();
         }
     }
 

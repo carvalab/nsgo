@@ -9,13 +9,18 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.text.style.MetricAffectingSpan;
 import android.view.MotionEvent;
 import android.view.View;
+import java.util.HashMap;
+import java.util.Objects;
 
 /**
  * A text node: it draws the StaticLayout the engine laid out, where the
@@ -301,9 +306,10 @@ class TextNode extends BoundedLayout {
             }
             canvas.save();
             canvas.translate(x, y);
-            if (clipLines > 0 && layout.getLineCount() > clipLines) {
-                canvas.clipRect(0, 0, layout.getWidth(), layout.getLineTop(clipLines));
-            }
+            boolean cut = clipLines > 0 && layout.getLineCount() > clipLines;
+            float shownHeight = cut ? layout.getLineTop(clipLines) : layout.getHeight();
+            int clipped = cut ? canvas.save() : -1;
+            if (cut) clipShown(canvas, shownHeight);
             drawBackgrounds(canvas);
             if (selEnd > selStart) {
                 int color = selectionColor;
@@ -326,7 +332,8 @@ class TextNode extends BoundedLayout {
             } else {
                 layout.draw(canvas);
             }
-            drawDecorations(canvas);
+            if (cut) canvas.restoreToCount(clipped);
+            drawDecorations(canvas, cut, shownHeight);
             canvas.restore();
             if (tinted >= 0) {
                 tintPaint.setColor(tint);
@@ -379,6 +386,7 @@ class TextNode extends BoundedLayout {
         float textH = clipped ? layout.getLineTop(clipLines) : layout.getHeight();
         float drawnLeft = x, drawnTop = y, drawnRight = x + textW, drawnBottom = y + textH;
         float shadowLeft = drawnLeft, shadowTop = drawnTop, shadowRight = drawnRight, shadowBottom = drawnBottom;
+        float decoBottom = y + textH;
         CharSequence text = layout.getText();
         if (text instanceof Spanned) {
             Spanned spanned = (Spanned) text;
@@ -407,16 +415,21 @@ class TextNode extends BoundedLayout {
                 for (int line = layout.getLineForOffset(start); line < lines; line++) {
                     int lineStart = layout.getLineStart(line), lineEnd = layout.getLineEnd(line);
                     if (lineStart >= end) break;
+                    if (clipped && layout.getLineTop(line) >= textH) break;
+                    boolean through = clipped && layout.getLineBottom(line) > textH + 1;
                     int a = Math.max(start, lineStart), b = Math.min(end, lineEnd);
                     if (layout.getEllipsisCount(line) > 0) b = Math.min(b, lineStart + layout.getEllipsisStart(line));
                     if (a >= b) continue;
+                    if (through) continue;
                     float x1 = layout.getPrimaryHorizontal(a);
                     float x2 = b < lineEnd ? layout.getPrimaryHorizontal(b) : layout.getLineRight(line);
                     if (layout.getParagraphDirection(line) < 0 && b >= lineEnd) x2 = layout.getLineLeft(line);
                     float dx0 = x + Math.min(x1, x2) - hpad, dx1 = x + Math.max(x1, x2) + hpad;
-                    float baseline = layout.getLineBaseline(line);
+                    float baseline = layout.getLineBaseline(line) - d.shift;
                     if (d.underline) {
-                        float dy = y + baseline + d.under;
+                        float under = d.autoUnder ? underlineBelow(spanned, a, b, d) : d.under;
+                        float dy = y + baseline + under;
+                        decoBottom = Math.max(decoBottom, dy + vpad);
                         drawnLeft = Math.min(drawnLeft, dx0);
                         drawnTop = Math.min(drawnTop, dy - vpad);
                         drawnRight = Math.max(drawnRight, dx1);
@@ -428,6 +441,7 @@ class TextNode extends BoundedLayout {
                     }
                     if (d.strike) {
                         float dy = y + baseline + d.through;
+                        decoBottom = Math.max(decoBottom, dy + vpad);
                         drawnLeft = Math.min(drawnLeft, dx0);
                         drawnTop = Math.min(drawnTop, dy - vpad);
                         drawnRight = Math.max(drawnRight, dx1);
@@ -452,6 +466,8 @@ class TextNode extends BoundedLayout {
             drawnTop = Math.max(drawnTop, y);
             drawnRight = Math.min(drawnRight, x + textW);
             drawnBottom = Math.min(drawnBottom, y + textH);
+            // Decorations of whole shown lines draw unclipped below the cut.
+            drawnBottom = Math.max(drawnBottom, decoBottom);
         }
         if (drawnRight > drawnLeft && drawnBottom > drawnTop) {
             left = Math.min(left, drawnLeft);
@@ -475,11 +491,19 @@ class TextNode extends BoundedLayout {
         }
     }
 
+    /** Clips to the lines shown when they are cut: at shownHeight. */
+    private void clipShown(Canvas canvas, float shownHeight) {
+        canvas.clipRect(0, 0, layout.getWidth(), shownHeight);
+    }
+
     /**
      * Draws the decorations a paint cannot, in their styles and colors: a
      * line on each line a span reaches, under or through its characters.
+     * When the lines are cut, only those shown draw: a whole line's
+     * unclipped, so an underline below the descenders of the last one stays
+     * whole; a line the box cuts through clipped as its glyphs are.
      */
-    private void drawDecorations(Canvas canvas) {
+    private void drawDecorations(Canvas canvas, boolean cut, float shownHeight) {
         CharSequence text = layout.getText();
         if (!(text instanceof Spanned)) return;
         Spanned spanned = (Spanned) text;
@@ -495,17 +519,101 @@ class TextNode extends BoundedLayout {
             for (int line = layout.getLineForOffset(start); line < lines; line++) {
                 int lineStart = layout.getLineStart(line), lineEnd = layout.getLineEnd(line);
                 if (lineStart >= end) break;
+                if (cut && layout.getLineTop(line) >= shownHeight) break;
+                boolean through = cut && layout.getLineBottom(line) > shownHeight + 1;
                 int a = Math.max(start, lineStart), b = Math.min(end, lineEnd);
                 if (layout.getEllipsisCount(line) > 0) b = Math.min(b, lineStart + layout.getEllipsisStart(line));
                 if (a >= b) continue;
                 float x1 = layout.getPrimaryHorizontal(a);
                 float x2 = b < lineEnd ? layout.getPrimaryHorizontal(b) : layout.getLineRight(line);
                 if (layout.getParagraphDirection(line) < 0 && b >= lineEnd) x2 = layout.getLineLeft(line);
-                float baseline = layout.getLineBaseline(line);
-                if (d.underline) drawLine(canvas, d, Math.min(x1, x2), Math.max(x1, x2), baseline + d.under);
+                float baseline = layout.getLineBaseline(line) - d.shift;
+                int saved = through ? canvas.save() : -1;
+                if (through) clipShown(canvas, shownHeight);
+                if (d.underline) {
+                    float under = d.autoUnder ? underlineBelow(spanned, a, b, d) : d.under;
+                    drawLine(canvas, d, Math.min(x1, x2), Math.max(x1, x2), baseline + under);
+                }
                 if (d.strike) drawLine(canvas, d, Math.min(x1, x2), Math.max(x1, x2), baseline + d.through);
+                if (through) canvas.restoreToCount(saved);
             }
         }
+    }
+
+    /** The paint {@link #underlineBelow} measures with, apart from the layout's, which it leaves alone. */
+    private static final TextPaint DESCENDER_PAINT = new TextPaint();
+    private static final Rect DESCENDER_BOUNDS = new Rect();
+    /** How far the ink of {@code g j p q y} reaches below the baseline, by typeface, size and style. */
+    private static final HashMap<DescenderKey, Float> DESCENDERS = new HashMap<>();
+
+    /** What the descender of {@link #underlineBelow} depends on: the run's typeface, size, synthetic bold or slant, variations and features. */
+    private static final class DescenderKey {
+        final Typeface typeface;
+        final float size, skew;
+        final boolean bold;
+        final String variation, features;
+
+        DescenderKey(TextPaint p) {
+            typeface = p.getTypeface();
+            size = p.getTextSize();
+            skew = p.getTextSkewX();
+            bold = p.isFakeBoldText();
+            variation = p.getFontVariationSettings();
+            features = p.getFontFeatureSettings();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof DescenderKey)) return false;
+            DescenderKey k = (DescenderKey) o;
+            return typeface == k.typeface && size == k.size && skew == k.skew && bold == k.bold
+                    && Objects.equals(variation, k.variation) && Objects.equals(features, k.features);
+        }
+
+        @Override
+        public int hashCode() {
+            int h = System.identityHashCode(typeface) * 31 + Float.floatToIntBits(size);
+            h = h * 31 + Float.floatToIntBits(skew) + (bold ? 1 : 0);
+            return h * 31 + Objects.hashCode(variation) * 7 + Objects.hashCode(features);
+        }
+    }
+
+    /**
+     * How far below the baseline the center of a solid underline of d's thickness goes under
+     * [{@code a}, {@code b}) of {@code spanned}: its usual place, moved below the ink of
+     * {@code g j p q y} in the run's own fonts (their metric spans applied; the deepest, when
+     * the run changes font), with a gap of the thickness, at least a point, as
+     * {@code driver.UnderlineTop} places it.
+     */
+    private float underlineBelow(Spanned spanned, int a, int b, Text.Decoration d) {
+        float descender = 0;
+        for (int at = a; at < b; ) {
+            int next = spanned.nextSpanTransition(at, b, MetricAffectingSpan.class);
+            TextPaint tp = DESCENDER_PAINT;
+            tp.set(layout.getPaint());
+            for (MetricAffectingSpan span : spanned.getSpans(at, next, MetricAffectingSpan.class)) {
+                span.updateMeasureState(tp);
+            }
+            tp.setTextSize(d.sizePx);
+            descender = Math.max(descender, descender(tp));
+            at = next;
+        }
+        if (descender <= 0) return d.under;
+        float extra = d.style == Protocol.DECORATION_WAVY || d.style == Protocol.DECORATION_DOUBLE ? d.thickness : 0;
+        return Math.max(d.under, descender + 1.5f * d.thickness + extra);
+    }
+
+    /** How far the ink of {@code g j p q y} in {@code tp}'s font reaches below the baseline: measured once per font. */
+    private static float descender(TextPaint tp) {
+        DescenderKey key = new DescenderKey(tp);
+        Float descender = DESCENDERS.get(key);
+        if (descender == null) {
+            if (DESCENDERS.size() >= 64) DESCENDERS.clear();
+            tp.getTextBounds("gjpqy", 0, 5, DESCENDER_BOUNDS);
+            descender = (float) DESCENDER_BOUNDS.bottom;
+            DESCENDERS.put(key, descender);
+        }
+        return descender;
     }
 
     /** Draws one decoration line from x1 to x2 centered on y, in d's style. */

@@ -7,9 +7,9 @@ final class Text {
     }
 
     static final class Decoration {
-        int color, style;
-        boolean underline, strike;
-        float thickness, under, through;
+        int color, style, shift;
+        boolean underline, strike, autoUnder;
+        float thickness, under, through, sizePx;
     }
 
     static final class Background {

@@ -1,3 +1,5 @@
 package android.graphics;
 
-public class Rect {}
+public class Rect {
+    public int left, top, right, bottom;
+}

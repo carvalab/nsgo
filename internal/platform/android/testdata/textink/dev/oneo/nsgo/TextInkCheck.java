@@ -56,6 +56,18 @@ public final class TextInkCheck {
             int i = spans.indexOf(tag);
             return i >= 0 ? ends.get(i) : -1;
         }
+
+        @Override
+        public int nextSpanTransition(int start, int limit, Class<?> type) {
+            int next = limit;
+            for (int i = 0; i < spans.size(); i++) {
+                if (type == null || type.isInstance(spans.get(i))) {
+                    if (starts.get(i) > start && starts.get(i) < next) next = starts.get(i);
+                    if (ends.get(i) > start && ends.get(i) < next) next = ends.get(i);
+                }
+            }
+            return next;
+        }
     }
 
     private static void check(boolean ok, String msg) {
@@ -137,12 +149,37 @@ public final class TextInkCheck {
         node.setLayout(plain, 0, 0, 0, null);
         check(parent.invalidations == beforeClear + 1, "subsequent plain layout should not invalidate parent");
 
-        // 5. EllipsizeClip (clipLines > 0 with more lines) clips drawn lines.
+        // 5. EllipsizeClip (clipLines > 0 with more lines) clips glyphs, but the last shown line's
+        // underline draws whole below the cut, and lines past the shown ones draw nothing.
         StaticLayout multi = new StaticLayout(underText, 80, 36, 2, 15);
         node.setLayout(multi, 0, 0, 1, null);
         Canvas cc = new Canvas();
         node.onDraw(cc);
         check(cc.clips.size() == 1 && cc.clips.get(0).bottom == 18f,
                 "clipLines should clip to lineTop(clipLines)");
+        check(cc.drawnRects.size() == 1, "expected 1 underline for the shown line, got " + cc.drawnRects.size());
+        check(cc.drawnClipBottoms.get(0) == Float.POSITIVE_INFINITY,
+                "the last shown line's underline should draw unclipped, clip " + cc.drawnClipBottoms.get(0));
+
+        // 6. An automatic underline measures g j p q y in the run's font: a bold run sets the deepest
+        // descender across the span's runs, and its cached font makes the line lower.
+        SimpleSpanned autoText = new SimpleSpanned("hello");
+        autoText.add(new Text.Decoration(true, false, Protocol.DECORATION_SOLID, 0xffff0000, 1f, 0f, 2f,
+                0, 20f, true), 0, 5);
+        autoText.add(new android.text.style.MetricAffectingSpan() {
+            @Override
+            public void updateMeasureState(android.text.TextPaint paint) {
+                paint.setFakeBoldText(true);
+            }
+        }, 2, 5);
+        StaticLayout autoLayout = new StaticLayout(autoText, 80, 20, 1, 15);
+        node.setLayout(autoLayout, 0, 0, 0, null);
+        Canvas ca = new Canvas();
+        node.onDraw(ca);
+        check(ca.drawnRects.size() == 1, "expected 1 automatic underline, got " + ca.drawnRects.size());
+        RectF autoRect = ca.drawnRects.get(0);
+        // Bold descender 8 px + 1.5 * 2 px thickness = center 11 px below baseline 15: rect 25..27.
+        check(autoRect.top == 25f && autoRect.bottom == 27f,
+                "automatic underline rect y = " + autoRect.top + ".." + autoRect.bottom);
     }
 }

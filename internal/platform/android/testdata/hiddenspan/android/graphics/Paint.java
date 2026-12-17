@@ -52,9 +52,22 @@ public class Paint {
         this.strokeWidth = p.strokeWidth;
     }
 
+    public void set(Paint p) {
+        this.textSize = p.textSize;
+        this.color = p.color;
+        this.flags = p.flags;
+        this.typeface = p.typeface;
+        this.letterSpacing = p.letterSpacing;
+        this.fontFeatureSettings = p.fontFeatureSettings;
+        this.fontVariationSettings = p.fontVariationSettings;
+        this.locale = p.locale;
+    }
     public void setTextSize(float s) { textSize = s; }
     public float getTextSize() { return textSize; }
     public void setTypeface(Typeface t) { typeface = t; }
+    public Typeface getTypeface() { return typeface; }
+    public float getTextSkewX() { return 0; }
+    public boolean isFakeBoldText() { return false; }
     public void setColor(int c) { color = c; }
     public int getColor() { return color; }
     public void setFlags(int f) { flags = f; }
