@@ -1,6 +1,7 @@
 package richeditor
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -199,26 +200,31 @@ func TestSearchReplacementExpansion(t *testing.T) {
 	}
 }
 
-func TestSearchDefaultMatchClasses(t *testing.T) {
+func TestSearchMatchClasses(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		opts          SearchOptions
-		match, active string
+		name string
+		opts SearchOptions
+		want []string
 	}{
-		{"default", SearchOptions{}, "bg-amber-400/30", "bg-amber-400/70"},
-		{"custom", SearchOptions{MatchClass: "m", ActiveMatchClass: "a"}, "m", "a"},
-		{"match only", SearchOptions{MatchClass: "m"}, "m", "bg-amber-400/70"},
+		{"empty draws nothing", SearchOptions{}, nil},
+		{"custom", SearchOptions{MatchClass: "m", ActiveMatchClass: "a"}, []string{"a", "m"}},
+		{"active falls back to match", SearchOptions{MatchClass: "m"}, []string{"m", "m"}},
+		{"active only", SearchOptions{ActiveMatchClass: "a"}, []string{"a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := kitSession(t, SessionConfig{Markdown: "ab ab"}, Search(tc.opts))
 			v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "ab"}, nil))
-			v.Dispatch(v.State().Tr().SetSelection(TextSelectionAt(v.State().Doc, 1, 1)))
+			searchSelect(t, v, 1, 1)
 			if !v.Run(FindNext) {
 				t.Fatal("findNext did not apply")
 			}
 			got := searchDecorations(v.State())
-			if len(got) != 2 || got[0].Class != tc.active || got[1].Class != tc.match {
-				t.Fatalf("decorations = %+v, want active %q and match %q", got, tc.active, tc.match)
+			var classes []string
+			for _, d := range got {
+				classes = append(classes, d.Class)
+			}
+			if !slices.Equal(classes, tc.want) {
+				t.Fatalf("decoration classes = %v, want %v", classes, tc.want)
 			}
 		})
 	}
