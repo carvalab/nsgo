@@ -376,10 +376,7 @@ func LocaleSettings() driver.LocaleSettings {
 	if first := objc.Send[int](objc.ID(Class("NSCalendar")).Send(sel("currentCalendar")), sel("firstWeekday")); first >= 1 && first <= 7 {
 		s.FirstDayOfWeek = (first+5)%7 + 1
 	}
-	formatter := objc.ID(Class("NSDateFormatter")).Send(sel("new"))
-	formatter.Send(sel("setDateStyle:"), uint(1)) // NSDateFormatterShortStyle
-	s.ShortDatePattern = GoString(formatter.Send(sel("dateFormat")))
-	formatter.Send(sel("release"))
+	s.ShortDatePattern = shortDatePattern(locale)
 	format := GoString(objc.ID(Class("NSDateFormatter")).Send(sel("dateFormatFromTemplate:options:locale:"), NSString("j"), uint(0), locale))
 	for _, r := range format {
 		if c := map[rune]string{'H': "h23", 'h': "h12", 'K': "h11", 'k': "h24"}[r]; c != "" {
@@ -399,6 +396,29 @@ func LocaleSettings() driver.LocaleSettings {
 		}
 	}
 	return s
+}
+
+// shortDatePattern returns the user's short date format as an ICU / CLDR
+// pattern: the one set in Language & Region (AppleICUDateFormatStrings' "1",
+// where the user changed it), else locale's short date style.
+func shortDatePattern(locale objc.ID) string {
+	defaults := objc.ID(Class("NSUserDefaults")).Send(sel("standardUserDefaults"))
+	if formats := defaults.Send(sel("dictionaryForKey:"), NSString("AppleICUDateFormatStrings")); formats != 0 {
+		if one := formats.Send(sel("objectForKey:"), NSString("1")); one != 0 && objc.Send[bool](one, sel("isKindOfClass:"), objc.ID(Class("NSString"))) {
+			if p := driver.CleanShortDatePattern(GoString(one)); p != "" {
+				return p
+			}
+		}
+	}
+	formatter := objc.ID(Class("NSDateFormatter")).Send(sel("new"))
+	if formatter == 0 {
+		return ""
+	}
+	defer formatter.Send(sel("release"))
+	formatter.Send(sel("setLocale:"), locale)
+	formatter.Send(sel("setDateStyle:"), uint(1)) // NSDateFormatterShortStyle
+	formatter.Send(sel("setTimeStyle:"), uint(0)) // NSDateFormatterNoStyle
+	return driver.CleanShortDatePattern(GoString(formatter.Send(sel("dateFormat"))))
 }
 
 // ForEach calls fn with each object of an NSArray or NSSet.
