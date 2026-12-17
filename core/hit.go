@@ -51,6 +51,17 @@ func (t *Tree) hitLeaf(p Point) *node {
 	return leaf
 }
 
+// disabledWithin reports whether n or a view around it is disabled, as a
+// disabled view's subtree takes no drop, the way hitLeaf starts no drag in it.
+func disabledWithin(n *node) bool {
+	for ; n != nil; n = n.nativeParent() {
+		if n.labelProps().Disabled {
+			return true
+		}
+	}
+	return false
+}
+
 // hitLeafAt is the innermost view under p, disabled or not.
 func (t *Tree) hitLeafAt(p Point) *node {
 	id, _ := hitWith(t.view, p, func(*node) bool { return true })

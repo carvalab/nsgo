@@ -160,6 +160,37 @@ func TestViewDragSkipsDisabledTarget(t *testing.T) {
 	}
 }
 
+func TestViewDragSkipsTargetInDisabledView(t *testing.T) {
+	var events []string
+	record := func(name string) func(DragEvent) {
+		return func(DragEvent) { events = append(events, name) }
+	}
+	h := newHost(t, Size{Width: 200, Height: 200}, func(cx *Scope) Node {
+		return View{Children: []Node{
+			View{TestID: "source", Style: Style{Height: Pt(40)}, DragValue: "film"},
+			View{TestID: "outer", Style: Style{Height: Pt(100)},
+				OnDragEnter: record("outer-enter"), OnDragOver: record("outer-over"),
+				OnDragLeave: record("outer-leave"), OnDrop: record("outer-drop"),
+				Children: []Node{
+					View{TestID: "middle", Disabled: func() bool { return true }, Style: Style{Height: Pt(50)},
+						Children: []Node{
+							View{TestID: "inner", Style: Style{Height: Pt(50)},
+								OnDragEnter: record("inner-enter"), OnDragOver: record("inner-over"),
+								OnDragLeave: record("inner-leave"), OnDrop: record("inner-drop")},
+						}},
+				}},
+		}}
+	})
+	h.commit()
+	h.tree.Dispatch(finger(GestureBegan, Point{X: 20, Y: 20}, 0))
+	h.tree.Dispatch(finger(GestureChanged, Point{X: 20, Y: 60}, 10))
+	h.tree.Dispatch(finger(GestureEnded, Point{X: 20, Y: 60}, 20))
+	h.commit()
+	if !slices.Equal(events, []string{"outer-enter", "outer-over", "outer-drop"}) {
+		t.Fatalf("events = %v", events)
+	}
+}
+
 func TestViewDragEscapeCancelsWithoutPreview(t *testing.T) {
 	var events []string
 	h := newHost(t, Size{Width: 200, Height: 200}, func(cx *Scope) Node {

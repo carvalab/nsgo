@@ -25,7 +25,7 @@ core.View{Children: []core.Node{
 }}
 ```
 
-`CanDrop` runs once per candidate per drag. The innermost accepting target receives `OnDragEnter` and `OnDragOver`, then `OnDragLeave` or `OnDrop`. Each event includes the view's `Size` and the pointer's local `Position`. The source label supplies the default preview. Hold near the edge of a scroll view or list to scroll it. The source uses its responder for pointer drags, so keep custom responders on a separate view. Escape cancels the drag, with or without a preview. A disabled view starts no drag and takes no drop.
+`CanDrop` runs once per candidate per drag. The innermost accepting target receives `OnDragEnter` and `OnDragOver`, then `OnDragLeave` or `OnDrop`. Each event includes the view's `Size` and the pointer's local `Position`. The source label supplies the default preview. Hold near the edge of a scroll view or list to scroll it. The source uses its responder for pointer drags, so keep custom responders on a separate view. Escape cancels the drag, with or without a preview. A disabled view starts no drag and takes no drop, nor does a view inside it.
 
 ## Scoped drags
 
