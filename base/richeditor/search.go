@@ -1,7 +1,6 @@
 package richeditor
 
 import (
-	"cmp"
 	"regexp"
 	"sort"
 	"strings"
@@ -9,7 +8,13 @@ import (
 	"unicode/utf8"
 )
 
-// SearchOptions gives the inline classes of a match and the selected match. ActiveMatchClass defaults to MatchClass.
+// DefaultMatchClass and DefaultActiveMatchClass are the decorations' classes when SearchOptions leaves them empty.
+const (
+	DefaultMatchClass       = "bg-amber-400/30"
+	DefaultActiveMatchClass = "bg-amber-400/70"
+)
+
+// SearchOptions gives the inline classes of a match and the selected match, defaulting to DefaultMatchClass and DefaultActiveMatchClass.
 type SearchOptions struct {
 	MatchClass, ActiveMatchClass string
 }
@@ -60,6 +65,12 @@ func SearchStateOf(s *State) *SearchState {
 
 // Search highlights matches across adjacent text nodes, stopping at inline leaves and block boundaries. Add the plugin to SessionConfig.Plugins.
 func Search(o SearchOptions) *Plugin {
+	if o.MatchClass == "" {
+		o.MatchClass = DefaultMatchClass
+	}
+	if o.ActiveMatchClass == "" {
+		o.ActiveMatchClass = DefaultActiveMatchClass
+	}
 	return &Plugin{
 		Key:  "search",
 		Init: func(*State) any { return &SearchState{} },
@@ -108,7 +119,7 @@ func Search(o SearchOptions) *Plugin {
 			for _, m := range st.Matches {
 				class := o.MatchClass
 				if m.From == s.Selection.From() && m.To == s.Selection.To() {
-					class = cmp.Or(o.ActiveMatchClass, class)
+					class = o.ActiveMatchClass
 				}
 				if class != "" && m.From < m.To {
 					out = append(out, Decoration{From: m.From, To: m.To, Class: class})

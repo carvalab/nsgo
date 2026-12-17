@@ -192,3 +192,29 @@ func TestSearchReplacementExpansion(t *testing.T) {
 		t.Errorf("unmatched group = %q, want %q", got, want)
 	}
 }
+
+func TestSearchDefaultMatchClasses(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		opts          SearchOptions
+		match, active string
+	}{
+		{"default", SearchOptions{}, "bg-amber-400/30", "bg-amber-400/70"},
+		{"custom", SearchOptions{MatchClass: "m", ActiveMatchClass: "a"}, "m", "a"},
+		{"match only", SearchOptions{MatchClass: "m"}, "m", "bg-amber-400/70"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Search(tc.opts)
+			v := kitSession(t, SessionConfig{Markdown: "ab ab", Plugins: []*Plugin{p}})
+			v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "ab"}, nil))
+			v.Dispatch(v.State().Tr().SetSelection(TextSelectionAt(v.State().Doc, 1, 1)))
+			if !v.Run(FindNext) {
+				t.Fatal("findNext did not apply")
+			}
+			got := p.Decorations(v.State())
+			if len(got) != 2 || got[0].Class != tc.active || got[1].Class != tc.match {
+				t.Fatalf("decorations = %+v, want active %q and match %q", got, tc.active, tc.match)
+			}
+		})
+	}
+}
