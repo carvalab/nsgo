@@ -1398,9 +1398,7 @@ func (p *preparedText) placeDecorations(l *textLayout) {
 			}
 			gFree(ranges)
 		}
-		if len(pieces) > 0 {
-			l.appendDecorations(pieces)
-		}
+		l.appendDecorations(pieces)
 		if pangoLayoutIterNextLine(iter) == 0 {
 			break
 		}
