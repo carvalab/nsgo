@@ -3257,12 +3257,6 @@ func (t *Tree) Dispatch(ev driver.Event) {
 				t.cancelBackProgress()
 			}
 		}
-		if t.drag != nil {
-			// Escape cancels a drag first, with or without a preview.
-			t.finishViewDrag(false)
-			t.changed = true
-			return
-		}
 		n := t.node(ev.ID)
 		// Escape on a view of an overlay is that overlay's, a confined owner's only while the focus is within it.
 		var overlay *node
@@ -3272,6 +3266,9 @@ func (t *Tree) Dispatch(ev driver.Event) {
 			}
 		}
 		switch {
+		case t.drag != nil:
+			// Escape cancels a drag first, with or without a preview.
+			t.finishViewDrag(false)
 		case n != nil && n.screen != nil:
 			if t.nav != nil {
 				t.nav.backFrom(t, n)
