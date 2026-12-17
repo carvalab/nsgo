@@ -13,6 +13,10 @@ import (
 // SearchOptions gives the inline classes of a match and the selected match. ActiveMatchClass defaults to MatchClass.
 type SearchOptions struct {
 	MatchClass, ActiveMatchClass string
+	// InitialQuery is the query the editor starts with.
+	InitialQuery SearchQuery
+	// InitialRange is the range searched at first, the whole document when nil.
+	InitialRange *SearchRange
 }
 
 // SearchQuery matches literal text unless Regexp is set. Replace expands $& (the match), $1..$9 (a regular expression's groups) and $$ (a dollar sign).
@@ -21,6 +25,38 @@ type SearchQuery struct {
 	CaseSensitive, WholeWord, Regexp bool
 	// Literal reads Text and Replace as written: \n, \r, \t and \\ are not the characters they stand for.
 	Literal bool
+}
+
+// Valid says the query can find something: it is not empty and, as a regular expression, compiles.
+func (q SearchQuery) Valid() bool {
+	re, err := q.compile()
+	return err == nil && re != nil
+}
+
+// Err is why the query's regular expression does not compile, nil when it compiles or Regexp is not set.
+func (q SearchQuery) Err() error {
+	_, err := q.compile()
+	return err
+}
+
+func (q SearchQuery) compile() (*regexp.Regexp, error) {
+	if q.Text == "" {
+		return nil, nil
+	}
+	expr := q.Text
+	if !q.Regexp {
+		if !q.Literal {
+			expr = unquote(expr)
+		}
+		// Lines end with '\n' only: a pasted "\r\n" still finds the line breaks it was copied from.
+		expr = strings.ReplaceAll(expr, "\r\n", "\n")
+		expr = strings.ReplaceAll(expr, "\r", "\n")
+		expr = regexp.QuoteMeta(expr)
+	}
+	if !q.CaseSensitive {
+		expr = "(?i)" + expr
+	}
+	return regexp.Compile("(?m)" + expr)
 }
 
 // SearchRange is a half-open range of document positions, in UTF-16 units.
@@ -33,7 +69,8 @@ type SearchState struct {
 	Matches []SearchRange
 	Err     error
 
-	re       *regexp.Regexp
+	re *regexp.Regexp
+	// captures stays parallel to Matches: one per match.
 	captures []searchCapture
 }
 
@@ -64,8 +101,19 @@ func Search(o SearchOptions) Extension {
 	return Extension{Name: "search",
 		Plugins: func(*Schema) []*Plugin {
 			return []*Plugin{{
-				Key:  "search",
-				Init: func(*State) any { return &SearchState{} },
+				Key: "search",
+				Init: func(s *State) any {
+					st := &SearchState{Query: o.InitialQuery}
+					if o.InitialRange != nil {
+						c := *o.InitialRange
+						st.Range = &c
+					}
+					st.re, st.Err = st.Query.compile()
+					if st.re != nil {
+						st.scan(s.Doc)
+					}
+					return st
+				},
 				Apply: func(tr *Transaction, value any, _, next *State) any {
 					prev := value.(*SearchState)
 					change, _ := tr.Meta(searchMeta{}).(*SearchState)
@@ -75,22 +123,7 @@ func Search(o SearchOptions) Extension {
 					var st SearchState
 					if change != nil {
 						st = *change
-						if q := st.Query; q.Text != "" {
-							expr := q.Text
-							if !q.Regexp {
-								if !q.Literal {
-									expr = unquote(expr)
-								}
-								// Lines end with '\n' only: a pasted "\r\n" still finds the line breaks it was copied from.
-								expr = strings.ReplaceAll(expr, "\r\n", "\n")
-								expr = strings.ReplaceAll(expr, "\r", "\n")
-								expr = regexp.QuoteMeta(expr)
-							}
-							if !q.CaseSensitive {
-								expr = "(?i)" + expr
-							}
-							st.re, st.Err = regexp.Compile("(?m)" + expr)
-						}
+						st.re, st.Err = st.Query.compile()
 					} else {
 						st.Query, st.re, st.Err = prev.Query, prev.re, prev.Err
 						if r := prev.Range; r != nil {
@@ -191,6 +224,12 @@ func parseSearchArgs(a Attrs) (SearchQuery, *SearchRange, bool) {
 			c := *v
 			r = &c
 		}
+	case SearchRange:
+		if v.From < 0 || v.To < 0 {
+			return SearchQuery{}, nil, false
+		}
+		c := v
+		r = &c
 	case map[string]any:
 		pos := func(key string) (int, bool) {
 			f, ok := normalize(v[key]).(float64)
@@ -437,13 +476,13 @@ func selectedMatchIndex(s *State, st *SearchState) int {
 
 // ReplaceNext replaces the selected match and selects the next, wrapping; with no match selected it selects the next match. ReplaceNextNoWrap does not wrap. ReplaceCurrent changes only an exact selected match and selects its replacement. ReplaceAll changes every match in one undo step.
 var (
-	ReplaceNext       = replaceNext(true)
-	ReplaceNextNoWrap = replaceNext(false)
-	ReplaceCurrent    = replaceMatches(false)
-	ReplaceAll        = replaceMatches(true)
+	ReplaceNext       = replaceCommand(true, true)
+	ReplaceNextNoWrap = replaceCommand(false, true)
+	ReplaceCurrent    = replaceCommand(false, false)
+	ReplaceAll        = replaceAll()
 )
 
-func replaceNext(wrap bool) Command {
+func replaceCommand(wrap, next bool) Command {
 	return func(s *State, dispatch func(*Transaction)) bool {
 		st := SearchStateOf(s)
 		if st == nil || len(st.Matches) == 0 {
@@ -451,6 +490,9 @@ func replaceNext(wrap bool) Command {
 		}
 		i := selectedMatchIndex(s, st)
 		if i < 0 {
+			if !next {
+				return false
+			}
 			return findMatch(false, wrap)(s, dispatch)
 		}
 		if dispatch == nil {
@@ -458,10 +500,12 @@ func replaceNext(wrap bool) Command {
 		}
 		m := st.Matches[i]
 		after := -1
-		if i+1 < len(st.Matches) {
-			after = i + 1
-		} else if wrap && i > 0 {
-			after = 0
+		if next {
+			if i+1 < len(st.Matches) {
+				after = i + 1
+			} else if wrap && i > 0 {
+				after = 0
+			}
 		}
 		replacement := st.replacement(i)
 		tr := CloseHistory(s.Tr())
@@ -501,33 +545,20 @@ func replaceSearchMatch(tr *Transaction, s *State, m SearchRange, replacement st
 	return tr.Err == nil
 }
 
-func replaceMatches(all bool) Command {
+func replaceAll() Command {
 	return func(s *State, dispatch func(*Transaction)) bool {
 		st := SearchStateOf(s)
 		if st == nil || len(st.Matches) == 0 {
 			return false
-		}
-		lo, hi := 0, len(st.Matches)
-		if !all {
-			lo = selectedMatchIndex(s, st)
-			if lo < 0 {
-				return false
-			}
-			hi = lo + 1
 		}
 		if dispatch == nil {
 			return true
 		}
 		tr := CloseHistory(s.Tr())
 		// Later edits leave every earlier position valid, including a match split by formatting marks.
-		for i := hi - 1; i >= lo; i-- {
-			m := st.Matches[i]
-			replacement := st.replacement(i)
-			if !replaceSearchMatch(tr, s, m, replacement) {
+		for i := len(st.Matches) - 1; i >= 0; i-- {
+			if !replaceSearchMatch(tr, s, st.Matches[i], st.replacement(i)) {
 				return false
-			}
-			if !all {
-				tr.SetSelection(TextSelectionAt(tr.Doc, m.From, m.From+utf16Len(replacement))).ScrollIntoView()
 			}
 		}
 		dispatch(tr)
