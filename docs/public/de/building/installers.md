@@ -40,11 +40,15 @@ Setup und Deinstallationsprogramm bitten eine laufende App wie beim Abmelden, si
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - Der Befehl läuft, nachdem sich die App beendet hat, auch wenn sie nicht lief und mit `/S`. Behandle das Argument in `main` vor `nsgo.Run` und beende dann.
 - Die Deinstallation geht weiter, wenn der Befehl scheitert; nach 10 Sekunden wird er beendet.
 - Die Deinstallation entfernt den Anmeldeeintrag, den `desktop.SetLaunchAtLogin` angelegt hat; die Installation einer neuen Version behält ihn.
+- Die Deinstallation behält App-Daten standardmäßig. Um bestimmte Dateien oder ganze Ordner zu löschen, liste Pfade relativ zu `%APPDATA%\<id>` in `windows.remove_on_uninstall` auf. Verwende Schrägstriche, ohne Platzhalter, Laufwerksbuchstaben oder `..`. Das registrierte Deinstallationsprogramm entfernt diese Einträge nach `before_uninstall`, auch mit `/S`. Upgrades und Deinstallationsprogramme, die in einem früheren Installationsordner zurückblieben, lassen sie unberührt.
+
+Windows-Builds und `nsgo dev` betten ein Manifest für Common Controls 6 und PerMonitorV2-DPI-Awareness ein. Wenn deine App eine Windows-Ressourcentabelle in einer `.syso`-Datei bereitstellt, nimm das Manifest selbst in diese Tabelle auf.
 
 ## Befehle
 

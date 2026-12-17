@@ -168,6 +168,7 @@ build:
 # windows: { command_line: true }  # 添加 <name>.com 控制台伴侣，把参数和标准流转给 <name>.exe；store 构建不含
 # windows: { publisher: Example Ltd }  # Windows 可执行文件的详细信息、安装程序和卸载项显示的发布者；省略时为 windows.store.publisher_name
 # windows: { before_uninstall: [--restore] }  # 卸载程序在删除应用之前运行 <name>.exe --restore
+# windows: { remove_on_uninstall: [cache/pages] }  # 卸载程序在卸载时删除 %APPDATA%\<id> 下的这个子树
 # windows: { portable: true }  # 另外单独发布可执行文件，它在用户放置的位置自行更新；包里不能有其他文件
 # linux: { maintainer: "Jane Doe <jane@example.com>" }  # Linux 软件包的维护者，省略时为应用名
 # linux: { categories: [Office, Dictionary] }  # 应用桌面入口的 freedesktop 菜单分类，至少有一个 Office、Utility、Game 这样的主分类，否则菜单把它归到“其他”；自定义分类以 X- 开头

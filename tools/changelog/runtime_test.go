@@ -305,7 +305,7 @@ func TestReleaseLeavesCurrentRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertRuntime(t, root, committedDex, committedJar)
-	if got := read(t, filepath.Join(root, changelogFile)); !strings.Contains(got, "\n#### Features\n\n- Add new.\n") {
+	if got := read(t, filepath.Join(root, changelogFile)); !strings.Contains(got, "\n### Added\n\n- Add new.\n") {
 		t.Errorf("changelog:\n%s", got)
 	}
 }
@@ -338,7 +338,7 @@ func TestReleaseRebuildsStaleRuntime(t *testing.T) {
 	if got := read(t, filepath.Join(root, runtimeDir, "source.sha256")); got != builtHash {
 		t.Errorf("source.sha256 is %q, want %q", got, builtHash)
 	}
-	if got := read(t, filepath.Join(root, changelogFile)); !strings.Contains(got, "\n#### Features\n\n- Add new.\n") {
+	if got := read(t, filepath.Join(root, changelogFile)); !strings.Contains(got, "\n### Added\n\n- Add new.\n") {
 		t.Errorf("changelog:\n%s", got)
 	}
 }

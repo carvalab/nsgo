@@ -1,3 +1,0 @@
-### Added
-
-- Add experimental `audio/voice` package providing synchronized full-duplex Float32 PCM voice I/O with OS 3A (AEC/NS/AGC) capability reporting and explicit raw-duplex fallback on Tier 1 targets (Apple `VoiceProcessingIO`, Android `VOICE_COMMUNICATION` `AudioRecord`/`AudioTrack` with `AudioEffect`s and foreground service support, Web `getUserMedia` + `AudioWorklet`, Windows WASAPI communications duplex with optional `IAcousticEchoCancellationControl`, and Linux GStreamer `webrtcechoprobe`/`webrtcdsp` with PulseAudio fallback), per-app `nsgotest` fake helpers, and `voice.ErrUnsupported` on non-Tier-1 targets (#4538).

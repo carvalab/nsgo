@@ -40,11 +40,15 @@ Trình cài đặt và trình gỡ cài đặt yêu cầu ứng dụng đang ch�
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - Lệnh chạy sau khi ứng dụng đã thoát, kể cả khi ứng dụng không chạy và với `/S`. Hãy xử lý tham số trong `main` trước `nsgo.Run` rồi thoát.
 - Việc gỡ cài đặt vẫn tiếp tục khi lệnh thất bại; sau 10 giây lệnh sẽ bị kết thúc.
 - Gỡ cài đặt sẽ xóa mục khởi động cùng đăng nhập do `desktop.SetLaunchAtLogin` tạo; cài phiên bản mới thì giữ lại.
+- Gỡ cài đặt mặc định giữ lại dữ liệu của ứng dụng. Để xóa các tệp cụ thể hoặc toàn bộ thư mục, hãy liệt kê các đường dẫn tương đối với `%APPDATA%\<id>` trong `windows.remove_on_uninstall`. Dùng dấu gạch chéo xuôi, không dùng ký tự đại diện, chữ cái ổ đĩa hay `..`. Trình gỡ cài đặt đã đăng ký sẽ xóa các mục này sau `before_uninstall`, kể cả với `/S`. Các lần nâng cấp và trình gỡ cài đặt còn sót trong thư mục cài đặt trước không động đến chúng.
+
+Bản build Windows và `nsgo dev` nhúng một manifest cho Common Controls 6 và nhận thức DPI PerMonitorV2. Nếu ứng dụng của bạn cung cấp bảng tài nguyên Windows trong tệp `.syso`, hãy tự đưa manifest vào bảng đó.
 
 ## Lệnh
 

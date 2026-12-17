@@ -40,11 +40,15 @@ O instalador e o desinstalador pedem a um app em execução que saia, como no lo
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - O comando é executado depois que o app sai, mesmo que ele não estivesse em execução e com `/S`. Trate o argumento em `main` antes de `nsgo.Run` e encerre.
 - A desinstalação continua se o comando falhar; após 10 segundos, ela o encerra.
 - A desinstalação remove a entrada de login criada por `desktop.SetLaunchAtLogin`; instalar uma nova versão a mantém.
+- A desinstalação mantém os dados do app por padrão. Para excluir arquivos específicos ou diretórios inteiros, liste caminhos relativos a `%APPDATA%\<id>` em `windows.remove_on_uninstall`. Use barras normais, sem curingas, letras de unidade ou `..`. O desinstalador registrado remove essas entradas depois de `before_uninstall`, mesmo com `/S`. Atualizações e desinstaladores deixados em uma pasta de instalação anterior não as alteram.
+
+As compilações do Windows e `nsgo dev` embutem um manifesto para Common Controls 6 e reconhecimento de DPI PerMonitorV2. Se o app fornece uma tabela de recursos do Windows em um `.syso`, inclua você mesmo o manifesto nessa tabela.
 
 ## Comandos
 

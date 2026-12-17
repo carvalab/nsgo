@@ -1,24 +1,23 @@
 # Changelog fragments
 
-A pull request with a change users can see records it here, in a file of its own, instead of in `CHANGELOG.md`, so pull requests no longer conflict over the top of `Unreleased`. Name the file after the change in kebab case, such as the branch's name (`keep-caret-after-paste.md`), and put each one-clause bullet, with its reference, under the Keep a Changelog type it is:
+Each pull request with a user-visible change adds a kebab-case file here (such as `keep-caret-after-paste.md`) instead of editing `CHANGELOG.md`, so concurrent branches never conflict. `CHANGELOG.md` has no `## [Unreleased]` section.
 
 ```markdown
 ### Fixed
 
-- Keep the caret after a paste on Linux (#12 by @you).
+- Keep the caret after a paste on Linux. (#12 by @alice)
 ```
 
-The types are `Breaking`, `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`; a fragment may hold several. A change that makes apps edit their code, `nsgo.yaml` or commands to keep building or behaving as before is also `Breaking`, in a bullet that says what breaks and how to update, which may go on in lines indented by two spaces, such as a code block of the new form:
+## Rules
 
-````markdown
-### Breaking
+- Use only Keep a Changelog `###` headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, and `Security`. A fragment holds only those headings and single-line `- ` bullets.
+- Write one short sentence per bullet (≤120 characters excluding trailing references), starting with a verb, with no semicolons, multiple sentences, or continuation lines. State only the user-visible outcome.
+- End each bullet with its issue/PR numbers and contributor handles, such as `(#12 by @alice)` or `(#38, #40 by @bob, @carol)`.
+- Prefix breaking changes with `Breaking:` under `### Changed` or `### Removed`, naming at most the replacement (for example, `- Breaking: Remove Chip in favor of Switch. (#34 by @alice)`). Put short migration diffs in `### Migrating from <version>` at release time rather than in fragments.
+- Run `go run ./tools/changelog check` (also run by `go tool nsgo test ./tools/changelog`) to validate fragments.
 
-- Rename `core.Old` to `core.New`, which takes its options last (#34 by @you): replace each `core.Old(opts, x)` with
+## Releasing
 
-  ```go
-  core.New(x, opts)
-  ```
-````
- `Unreleased` shows no heading per type, only the bullets in that order, then by file name; a release groups them for its notes. `go run ./tools/changelog check` validates the fragments, as `go tool nsgo test` does.
+Run `go run ./tools/changelog release X.Y.Z` on a `chore/release-X.Y.Z` branch from an up-to-date `main`. It folds all fragments into a flat `## [X.Y.Z] - YYYY-MM-DD` section under `# Changelog`, deletes the fragments, checks `commandReleases`, and rebuilds the Android runtime via `android-runtime.yml` when its Java inputs changed (`-no-runtime` skips the rebuild).
 
-To release, run `go run ./tools/changelog release X.Y.Z` on a `chore/release-X.Y.Z` branch from an up-to-date `main`, which turns `Unreleased` and the fragments into the version's section and deletes them: `### Breaking changes` in full, an empty `### Highlights`, `### Features` and `### Bug fixes` headings, `### Security` in full, and every feature and fix in a closing `<details>` block, `More changes`, under `#### Features` and `#### Bug fixes`; when the Android runtime's Java changed since its last rebuild, it first rebuilds `classes.dex` and `classes.jar` with the `android-runtime.yml` workflow on `main` (`-no-runtime` skips it), so commit them with the changelog. Write three to five highlights in plain words, move the most notable bullets of `More changes` up under `### Features` and `### Bug fixes`, leaving the rest folded at the end, and merge it, then run the Release workflow on main with the version (`gh workflow run release.yml -f version=X.Y.Z`). It runs every check and test first and creates the tag `vX.Y.Z` only once they pass, so a failure leaves the version free; never push the tag yourself, as the Go module proxy can cache a pushed version before any check runs, and a failure then burns it for good. Once `release.yml` has published the release, remove the section from `CHANGELOG.md`, which keeps only what is not released: the notes live on [Releases](https://github.com/nsgo-dev/nsgo/releases). A branch started before fragments moves the bullets it added to `CHANGELOG.md` into one with main's copy of the tool, which the branch lacks: `git show origin/main:tools/changelog/main.go > /tmp/changelog.go && go run /tmp/changelog.go adopt -base origin/main -kind Fixed <name>`; fold the result into the commit that added the bullets (`git commit --amend` on a one-commit branch), since a rebase that still replays that commit's edit to `CHANGELOG.md` still conflicts.
+Before merging the release PR, edit the generated section for clarity: add a one-sentence opening summary, write 2–4 `### Highlights` bullets (without repeating them below), merge related bullets into concise user outcomes, and add `### Migrating from <previous>` for breaking changes. After merging, run `gh workflow run release.yml -f version=X.Y.Z` to test, tag `vX.Y.Z`, and publish the release. Once published, remove the version section from `CHANGELOG.md`, leaving only `# Changelog` since published history lives on [Releases](https://github.com/nsgo-dev/nsgo/releases).

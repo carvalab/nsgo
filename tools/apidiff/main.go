@@ -7,7 +7,7 @@
 //
 // validate checks api-stability.yaml completeness and Experimental: doc markers.
 // diff reports breaking and additive public API changes between -base and -head (or the working tree).
-// check runs validate and diff, and fails if any breaking change in a stable package lacks a new ### Breaking entry in changelog.d/.
+// check runs validate and diff, and fails if any breaking change in a stable package lacks a new Breaking: entry in changelog.d/.
 package main
 
 import (
@@ -150,11 +150,11 @@ func enforcePolicy(rep *RepoDiffReport) error {
 		return nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "detected %d breaking public API change(s) in stable packages without a new \"### Breaking\" entry in changelog.d/:\n", len(rep.Diff.Breaking))
+	fmt.Fprintf(&b, "detected %d breaking public API change(s) in stable packages without a new \"Breaking:\" entry in changelog.d/:\n", len(rep.Diff.Breaking))
 	for _, c := range rep.Diff.Breaking {
 		fmt.Fprintf(&b, "  - %s: %s\n", c.Package, c.Message)
 	}
-	b.WriteString("Record each breaking change and how callers update under \"### Breaking\" in changelog.d/<slug>.md (see docs/architecture/api-stability.md and changelog.d/README.md).")
+	b.WriteString("Record each breaking change under \"### Changed\" or \"### Removed\" with a \"Breaking:\" prefix in changelog.d/<slug>.md (see docs/architecture/api-stability.md and changelog.d/README.md).")
 	return errors.New(b.String())
 }
 

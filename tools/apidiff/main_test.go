@@ -277,7 +277,7 @@ package exppkg
 func Run(x int) {}
 `)
 	writeTestFile(t, filepath.Join(root, "changelog.d/README.md"), "# Changelog fragments\n")
-	writeTestFile(t, filepath.Join(root, "changelog.d/old-break.md"), "### Breaking\n\n- Pre-existing unrelated breaking entry on main.\n")
+	writeTestFile(t, filepath.Join(root, "changelog.d/old-break.md"), "### Changed\n\n- Breaking: Pre-existing unrelated breaking entry on main.\n")
 
 	runGit(t, root, "init", "-q", "-b", "main")
 	runGit(t, root, "add", ".")
@@ -330,7 +330,7 @@ func RunV2(x string) error { return nil }
 
 	t.Run("breaking change to stable package requires new Breaking changelog entry", func(t *testing.T) {
 		root, base := initFixtureRepo(t)
-		// Remove Config.Port without adding a new ### Breaking fragment.
+		// Remove Config.Port without adding a new Breaking: fragment.
 		// Even though changelog.d/old-break.md already exists on base, it must NOT satisfy this PR.
 		writeTestFile(t, filepath.Join(root, "stablepkg/stable.go"), `// Package stablepkg is stable.
 package stablepkg
@@ -354,14 +354,28 @@ func Start(cfg Config) error { return nil }
 		writeTestFile(t, filepath.Join(root, "changelog.d/remove-port.md"), "### Changed\n\n- Remove Config.Port.\n")
 		out.Reset()
 		if err := run(root, []string{"check", "-base", base}, &out); err == nil {
-			t.Fatal("expected ### Changed fragment not to satisfy breaking change gate")
+			t.Fatal("expected ### Changed fragment without Breaking: prefix not to satisfy breaking change gate")
 		}
 
-		// Adding a ### Breaking fragment satisfies the gate.
-		writeTestFile(t, filepath.Join(root, "changelog.d/remove-port.md"), "### Breaking\n\n- Remove `stablepkg.Config.Port`: pass the address in `Name` instead.\n")
+		// Adding a Breaking: bullet under ### Added still fails.
+		writeTestFile(t, filepath.Join(root, "changelog.d/remove-port.md"), "### Added\n\n- Breaking: Remove `stablepkg.Config.Port`.\n")
+		out.Reset()
+		if err := run(root, []string{"check", "-base", base}, &out); err == nil {
+			t.Fatal("expected Breaking: bullet under ### Added not to satisfy breaking change gate")
+		}
+
+		// Adding a Breaking: bullet under ### Removed satisfies the gate.
+		writeTestFile(t, filepath.Join(root, "changelog.d/remove-port.md"), "### Removed\n\n- Breaking: Remove `stablepkg.Config.Port` in favor of `Name`.\n")
 		out.Reset()
 		if err := run(root, []string{"check", "-base", base}, &out); err != nil {
-			t.Fatalf("expected ### Breaking fragment to satisfy gate, got: %v\noutput:\n%s", err, out.String())
+			t.Fatalf("expected Breaking: fragment under ### Removed to satisfy gate, got: %v\noutput:\n%s", err, out.String())
+		}
+
+		// Adding a Breaking: bullet under ### Changed also satisfies the gate.
+		writeTestFile(t, filepath.Join(root, "changelog.d/remove-port.md"), "### Changed\n\n- Breaking: Remove `stablepkg.Config.Port` in favor of `Name`.\n")
+		out.Reset()
+		if err := run(root, []string{"check", "-base", base}, &out); err != nil {
+			t.Fatalf("expected Breaking: fragment under ### Changed to satisfy gate, got: %v\noutput:\n%s", err, out.String())
 		}
 	})
 

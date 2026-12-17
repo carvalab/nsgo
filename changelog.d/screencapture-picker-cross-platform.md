@@ -1,3 +1,0 @@
-### Added
-
-- Add interactive system-picker screen capture (`screencapture.PickFrames`, `screencapture.PickOptions`, `screencapture.SourceKind`, `screencapture.ErrCancelled`) across macOS 14+ (`SCContentSharingPicker`), Windows (`GraphicsCapturePicker` and `Windows.Graphics.Capture` for `Displays`/`Windows`/`Frames` with a process-lifetime `CoIncrementMTAUsage` cookie), Linux (XDG `org.freedesktop.portal.ScreenCast` with `PortalParent` and PipeWire/GStreamer), and the web (`navigator.mediaDevices.getDisplayMedia` with `MediaStreamTrackProcessor` and offscreen canvas fallback), with `nsgotest` picker fake support (`App.SetScreenCapturePickError`, `App.ScreenCapturePickOptions`) (#4536).

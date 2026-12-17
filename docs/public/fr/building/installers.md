@@ -40,11 +40,15 @@ L'installeur et le désinstalleur demandent à une application en cours de quitt
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - La commande s'exécute une fois l'application quittée, même si elle ne tournait pas et avec `/S`. Traitez l'argument dans `main` avant `nsgo.Run`, puis quittez.
 - La désinstallation continue si la commande échoue ; au bout de 10 secondes, elle l'arrête.
 - La désinstallation supprime l'entrée d'ouverture de session créée par `desktop.SetLaunchAtLogin` ; l'installation d'une nouvelle version la garde.
+- La désinstallation conserve les données de l'application par défaut. Pour supprimer des fichiers précis ou des répertoires entiers, indiquez des chemins relatifs à `%APPDATA%\<id>` dans `windows.remove_on_uninstall`. Utilisez des barres obliques, sans caractères génériques, lettres de lecteur ni `..`. Le désinstalleur enregistré supprime ces entrées après `before_uninstall`, même avec `/S`. Les mises à jour et les désinstalleurs laissés dans un dossier d'installation précédent n'y touchent pas.
+
+Les compilations Windows et `nsgo dev` embarquent un manifeste pour Common Controls 6 et la prise en charge DPI PerMonitorV2. Si votre application fournit une table de ressources Windows dans un `.syso`, incluez vous-même le manifeste dans cette table.
 
 ## Commandes
 

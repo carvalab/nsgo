@@ -1,2 +1,0 @@
-### Added
-- Spotlight search indexing (`core.IndexItems`, `core.RemoveIndexedItems`, `core.RemoveAllIndexedItems`, `core.SearchItem`, `Env.CanIndexItems`) on macOS and iOS via Core Spotlight, plus static (`shortcuts:` in `nsgo.yaml`) and dynamic (`core.SetShortcuts`, `core.Shortcut`, `Env.CanSetShortcuts`) app shortcuts on iOS and Android delivering links through `OnOpenLinks`, with `nsgotest.SearchIndex` and `nsgotest.AppShortcuts` support (#4173).
