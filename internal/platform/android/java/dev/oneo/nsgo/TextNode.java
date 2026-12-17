@@ -308,8 +308,10 @@ class TextNode extends BoundedLayout {
             canvas.translate(x, y);
             boolean cut = clipLines > 0 && layout.getLineCount() > clipLines;
             float shownHeight = cut ? layout.getLineTop(clipLines) : layout.getHeight();
-            int clipped = cut ? canvas.save() : -1;
-            if (cut) clipShown(canvas, shownHeight);
+            if (cut) {
+                canvas.save();
+                clipShown(canvas, shownHeight);
+            }
             drawBackgrounds(canvas);
             if (selEnd > selStart) {
                 int color = selectionColor;
@@ -332,7 +334,7 @@ class TextNode extends BoundedLayout {
             } else {
                 layout.draw(canvas);
             }
-            if (cut) canvas.restoreToCount(clipped);
+            if (cut) canvas.restore();
             drawDecorations(canvas, cut, shownHeight);
             canvas.restore();
             if (tinted >= 0) {
@@ -387,6 +389,7 @@ class TextNode extends BoundedLayout {
         float drawnLeft = x, drawnTop = y, drawnRight = x + textW, drawnBottom = y + textH;
         float shadowLeft = drawnLeft, shadowTop = drawnTop, shadowRight = drawnRight, shadowBottom = drawnBottom;
         float decoBottom = y + textH;
+        boolean decoBelow = false;
         CharSequence text = layout.getText();
         if (text instanceof Spanned) {
             Spanned spanned = (Spanned) text;
@@ -430,6 +433,7 @@ class TextNode extends BoundedLayout {
                         float under = d.autoUnder ? underlineBelow(spanned, a, b, d) : d.under;
                         float dy = y + baseline + under;
                         decoBottom = Math.max(decoBottom, dy + vpad);
+                        decoBelow |= dy + vpad > y + textH;
                         drawnLeft = Math.min(drawnLeft, dx0);
                         drawnTop = Math.min(drawnTop, dy - vpad);
                         drawnRight = Math.max(drawnRight, dx1);
@@ -442,6 +446,7 @@ class TextNode extends BoundedLayout {
                     if (d.strike) {
                         float dy = y + baseline + d.through;
                         decoBottom = Math.max(decoBottom, dy + vpad);
+                        decoBelow |= dy + vpad > y + textH;
                         drawnLeft = Math.min(drawnLeft, dx0);
                         drawnTop = Math.min(drawnTop, dy - vpad);
                         drawnRight = Math.max(drawnRight, dx1);
@@ -466,8 +471,16 @@ class TextNode extends BoundedLayout {
             drawnTop = Math.max(drawnTop, y);
             drawnRight = Math.min(drawnRight, x + textW);
             drawnBottom = Math.min(drawnBottom, y + textH);
-            // Decorations of whole shown lines draw unclipped below the cut.
-            drawnBottom = Math.max(drawnBottom, decoBottom);
+            // Decorations of whole shown lines draw unclipped below the cut,
+            // with their shadow room.
+            if (decoBelow) {
+                float reach = decoBottom;
+                if (shadow != null) {
+                    float blur = 2 * Math.max(shadow.radius, 0) + 1;
+                    reach = Math.max(reach, decoBottom + shadow.dy + blur);
+                }
+                drawnBottom = Math.max(drawnBottom, reach);
+            }
         }
         if (drawnRight > drawnLeft && drawnBottom > drawnTop) {
             left = Math.min(left, drawnLeft);
@@ -528,14 +541,16 @@ class TextNode extends BoundedLayout {
                 float x2 = b < lineEnd ? layout.getPrimaryHorizontal(b) : layout.getLineRight(line);
                 if (layout.getParagraphDirection(line) < 0 && b >= lineEnd) x2 = layout.getLineLeft(line);
                 float baseline = layout.getLineBaseline(line) - d.shift;
-                int saved = through ? canvas.save() : -1;
-                if (through) clipShown(canvas, shownHeight);
+                if (through) {
+                    canvas.save();
+                    clipShown(canvas, shownHeight);
+                }
                 if (d.underline) {
                     float under = d.autoUnder ? underlineBelow(spanned, a, b, d) : d.under;
                     drawLine(canvas, d, Math.min(x1, x2), Math.max(x1, x2), baseline + under);
                 }
                 if (d.strike) drawLine(canvas, d, Math.min(x1, x2), Math.max(x1, x2), baseline + d.through);
-                if (through) canvas.restoreToCount(saved);
+                if (through) canvas.restore();
             }
         }
     }

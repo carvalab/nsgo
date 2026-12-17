@@ -663,10 +663,6 @@ final class Text {
         final int style, color, shift;
         final float under, through, thickness, sizePx;
 
-        Decoration(boolean underline, boolean strike, int style, int color, float under, float through, float thickness) {
-            this(underline, strike, style, color, under, through, thickness, 0, 0, false);
-        }
-
         Decoration(boolean underline, boolean strike, int style, int color, float under, float through, float thickness,
                    int shift, float sizePx, boolean autoUnder) {
             this.underline = underline;

@@ -96,7 +96,7 @@ public final class TextInkCheck {
 
         // 2. Offset solid underline past the 20px box draws unclipped and invalidates parent.
         SimpleSpanned underText = new SimpleSpanned("hello");
-        underText.add(new Text.Decoration(true, false, Protocol.DECORATION_SOLID, 0xffff0000, 18f, 0f, 4f), 0, 5);
+        underText.add(new Text.Decoration(true, false, Protocol.DECORATION_SOLID, 0xffff0000, 18f, 0f, 4f, 0, 0f, false), 0, 5);
         StaticLayout underLayout = new StaticLayout(underText, 80, 20, 1, 15);
         node.setLayout(underLayout, 0, 0, 0, null);
         check(parent.invalidations == 1, "overflowing underline should invalidate parent");
@@ -115,7 +115,7 @@ public final class TextInkCheck {
         // 3. Wavy underline + text shadow reaching past the box: decoration receives shadow layer,
         // and tinted saveLayer uses inkBounds covering both decoration and shadow.
         SimpleSpanned wavyText = new SimpleSpanned("hello");
-        wavyText.add(new Text.Decoration(true, false, Protocol.DECORATION_WAVY, 0xff0000ff, 14f, 0f, 3f), 0, 5);
+        wavyText.add(new Text.Decoration(true, false, Protocol.DECORATION_WAVY, 0xff0000ff, 14f, 0f, 3f, 0, 0f, false), 0, 5);
         StaticLayout wavyLayout = new StaticLayout(wavyText, 80, 20, 1, 15);
         Text.Shadow shadow = new Text.Shadow(0xff00aa00, 12f, 16f, 4f);
         node.setLayout(wavyLayout, 0, 0, 0, shadow);
@@ -181,5 +181,12 @@ public final class TextInkCheck {
         // Bold descender 8 px + 1.5 * 2 px thickness = center 11 px below baseline 15: rect 25..27.
         check(autoRect.top == 25f && autoRect.bottom == 27f,
                 "automatic underline rect y = " + autoRect.top + ".." + autoRect.bottom);
+
+        // 7. A clipped underline below the cut keeps its shadow room in inkBounds.
+        Text.Shadow decoShadow = new Text.Shadow(0xff00aa00, 0f, 4f, 2f);
+        node.setLayout(multi, 0, 0, 1, decoShadow);
+        node.inkBounds(ink);
+        // Underline bottom: baseline 15 + under 18 + vpad 3 = 36; shadow dy 4 + blur 5 = 45.
+        check(ink.bottom >= 45f, "clipped underline shadow inkBounds bottom = " + ink.bottom + ", want >= 45");
     }
 }
