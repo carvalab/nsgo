@@ -2,7 +2,6 @@ package richeditor
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -102,9 +101,6 @@ func NewSession(c SessionConfig) (*Session, error) {
 	}
 	if err != nil {
 		return nil, err
-	}
-	for _, p := range plugins {
-		maps.Copy(s.commands, p.Commands)
 	}
 	s.state, err = NewState(StateConfig{Schema: schema, Doc: doc, Plugins: plugins})
 	if err != nil {

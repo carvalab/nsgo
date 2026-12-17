@@ -15,7 +15,7 @@
 | `tablemap.go`, `tablecommands.go`, `tablepaste.go` | prosemirror-tables: `TableMap`, `CellSelection`, `FixTables`, `TableEditing` and the table commands, with moving rows and columns, setting sizes and pasting cells |
 | `gapcursor.go` | prosemirror-gapcursor: `GapCursor`, `FindGapCursorFrom` and its plugin |
 | `kit.go`, `link.go` | `Extension`, `Build`, `StarterKit`, `TableKit`, `Link`, `CharacterCount`, `Suggestion`, `Mention` |
-| `search.go` | The `Search` plugin, its named commands, match decorations, navigation and replacement commands |
+| `search.go` | The `Search` extension, its plugin and named commands, match decorations, navigation and replacement commands |
 | `format.go`, `markdown.go`, `html.go` | JSON, plain text, Markdown and HTML |
 | `session.go` | `Session`: the one live editor a view and the app share |
 | `view.go`, `geometry.go`, `input.go`, `touch.go`, `tableview.go`, `blockdrag.go` | The view: blocks and spans, positions to points and back, typing, keys and presses, touch selection with handles and system edit menus, tables' grids and handles, blocks a handle drags |

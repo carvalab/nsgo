@@ -57,9 +57,9 @@ func TestViewShowsBlocksAndMarks(t *testing.T) {
 
 func TestViewSearchHighlightsFollowSelection(t *testing.T) {
 	s, err := richeditor.NewSession(richeditor.SessionConfig{
-		Extensions: richeditor.StarterKit(richeditor.StarterOptions{}),
-		Markdown:   "One and **one**",
-		Plugins:    []*richeditor.Plugin{richeditor.Search(richeditor.SearchOptions{MatchClass: "text-[#224488]", ActiveMatchClass: "text-[#cc4400]"})},
+		Extensions: append(richeditor.StarterKit(richeditor.StarterOptions{}),
+			richeditor.Search(richeditor.SearchOptions{MatchClass: "text-[#224488]", ActiveMatchClass: "text-[#cc4400]"})),
+		Markdown: "One and **one**",
 	})
 	if err != nil {
 		t.Fatal(err)

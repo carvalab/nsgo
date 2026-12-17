@@ -124,7 +124,7 @@ On macOS and Windows a screen reader can query the rich editor's full text and s
 
 Set `ClipboardTextSerializer` on a `base/richeditor` plugin to choose the plain text for Copy and Cut. For a source editor that stores each line in a paragraph, return `slice.Content.TextBetween(0, slice.Content.Size, "\n", "")` to preserve line breaks and blank lines.
 
-For find and replace, add `richeditor.Search(richeditor.SearchOptions{MatchClass: "bg-amber-300/50", ActiveMatchClass: "bg-amber-400"})` to `SessionConfig.Plugins`. The classes highlight matches without changing the document; empty fields default to `DefaultMatchClass` and `DefaultActiveMatchClass`. Matches cross formatting changes but stop at inline objects and paragraph boundaries.
+For find and replace, add `richeditor.Search(richeditor.SearchOptions{MatchClass: "bg-amber-300/50", ActiveMatchClass: "bg-amber-400"})` to `SessionConfig.Extensions` with the other extensions. The classes highlight matches without changing the document; empty fields default to `DefaultMatchClass` and `DefaultActiveMatchClass`. Matches cross formatting changes but stop at inline objects and paragraph boundaries.
 
 ```go
 q := richeditor.SearchQuery{Text: "cedar", Replace: "pine", WholeWord: true}

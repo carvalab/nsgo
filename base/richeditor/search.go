@@ -63,71 +63,75 @@ func SearchStateOf(s *State) *SearchState {
 	return st
 }
 
-// Search highlights matches across adjacent text nodes, stopping at inline leaves and block boundaries. Add the plugin to SessionConfig.Plugins.
-func Search(o SearchOptions) *Plugin {
+// Search highlights matches across adjacent text nodes, stopping at inline leaves and block boundaries. Add it to SessionConfig.Extensions with the other extensions.
+func Search(o SearchOptions) Extension {
 	if o.MatchClass == "" {
 		o.MatchClass = DefaultMatchClass
 	}
 	if o.ActiveMatchClass == "" {
 		o.ActiveMatchClass = DefaultActiveMatchClass
 	}
-	return &Plugin{
-		Key:  "search",
-		Init: func(*State) any { return &SearchState{} },
-		Apply: func(tr *Transaction, value any, _, next *State) any {
-			prev := value.(*SearchState)
-			change, _ := tr.Meta(searchMeta{}).(*SearchState)
-			if change == nil && (!tr.DocChanged() || prev.Query.Text == "" && prev.Range == nil) {
-				return prev
-			}
-			var st SearchState
-			if change != nil {
-				st = *change
-				if q := st.Query; q.Text != "" {
-					expr := q.Text
-					if !q.Regexp {
-						if !q.Literal {
-							expr = unquote(expr)
+	return Extension{Name: "search",
+		Plugins: func(*Schema) []*Plugin {
+			return []*Plugin{{
+				Key:  "search",
+				Init: func(*State) any { return &SearchState{} },
+				Apply: func(tr *Transaction, value any, _, next *State) any {
+					prev := value.(*SearchState)
+					change, _ := tr.Meta(searchMeta{}).(*SearchState)
+					if change == nil && (!tr.DocChanged() || prev.Query.Text == "" && prev.Range == nil) {
+						return prev
+					}
+					var st SearchState
+					if change != nil {
+						st = *change
+						if q := st.Query; q.Text != "" {
+							expr := q.Text
+							if !q.Regexp {
+								if !q.Literal {
+									expr = unquote(expr)
+								}
+								// Lines end with '\n' only: a pasted "\r\n" still finds the line breaks it was copied from.
+								expr = strings.ReplaceAll(expr, "\r\n", "\n")
+								expr = strings.ReplaceAll(expr, "\r", "\n")
+								expr = regexp.QuoteMeta(expr)
+							}
+							if !q.CaseSensitive {
+								expr = "(?i)" + expr
+							}
+							st.re, st.Err = regexp.Compile("(?m)" + expr)
 						}
-						// Lines end with '\n' only: a pasted "\r\n" still finds the line breaks it was copied from.
-						expr = strings.ReplaceAll(expr, "\r\n", "\n")
-						expr = strings.ReplaceAll(expr, "\r", "\n")
-						expr = regexp.QuoteMeta(expr)
+					} else {
+						st.Query, st.re, st.Err = prev.Query, prev.re, prev.Err
+						if r := prev.Range; r != nil {
+							st.Range = &SearchRange{tr.Mapping.Map(r.From, -1), tr.Mapping.Map(r.To, 1)}
+						}
 					}
-					if !q.CaseSensitive {
-						expr = "(?i)" + expr
+					if st.re != nil {
+						st.scan(next.Doc)
 					}
-					st.re, st.Err = regexp.Compile("(?m)" + expr)
-				}
-			} else {
-				st.Query, st.re, st.Err = prev.Query, prev.re, prev.Err
-				if r := prev.Range; r != nil {
-					st.Range = &SearchRange{tr.Mapping.Map(r.From, -1), tr.Mapping.Map(r.To, 1)}
-				}
-			}
-			if st.re != nil {
-				st.scan(next.Doc)
-			}
-			return &st
+					return &st
+				},
+				Decorations: func(s *State) []Decoration {
+					st := SearchStateOf(s)
+					if st == nil || len(st.Matches) == 0 {
+						return nil
+					}
+					out := make([]Decoration, 0, len(st.Matches))
+					for _, m := range st.Matches {
+						class := o.MatchClass
+						if m.From == s.Selection.From() && m.To == s.Selection.To() {
+							class = o.ActiveMatchClass
+						}
+						if class != "" && m.From < m.To {
+							out = append(out, Decoration{From: m.From, To: m.To, Class: class})
+						}
+					}
+					return out
+				},
+			}}
 		},
-		Decorations: func(s *State) []Decoration {
-			st := SearchStateOf(s)
-			if st == nil || len(st.Matches) == 0 {
-				return nil
-			}
-			out := make([]Decoration, 0, len(st.Matches))
-			for _, m := range st.Matches {
-				class := o.MatchClass
-				if m.From == s.Selection.From() && m.To == s.Selection.To() {
-					class = o.ActiveMatchClass
-				}
-				if class != "" && m.From < m.To {
-					out = append(out, Decoration{From: m.From, To: m.To, Class: class})
-				}
-			}
-			return out
-		},
-		Commands: searchCommands(),
+		Commands: func(*Schema) map[string]CommandFactory { return searchCommands() },
 	}
 }
 

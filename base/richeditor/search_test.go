@@ -5,16 +5,24 @@ import (
 	"testing"
 )
 
+func searchDecorations(s *State) []Decoration {
+	for _, p := range s.Plugins {
+		if p.Key == "search" {
+			return p.Decorations(s)
+		}
+	}
+	return nil
+}
+
 func TestSearchStepsAndDecoratesAcrossMarks(t *testing.T) {
-	p := Search(SearchOptions{MatchClass: "match", ActiveMatchClass: "active"})
-	v := kitSession(t, SessionConfig{Markdown: "🚲 ca**fé** and CAFÉ\n\ncafé", Plugins: []*Plugin{p}})
+	v := kitSession(t, SessionConfig{Markdown: "🚲 ca**fé** and CAFÉ\n\ncafé"}, Search(SearchOptions{MatchClass: "match", ActiveMatchClass: "active"}))
 	if v.Can(FindNext) || v.Can(ReplaceAll) {
 		t.Fatal("empty query enabled commands")
 	}
 	doc := v.State().Doc
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "café", Replace: "tea"}, nil))
 	search := SearchStateOf(v.State())
-	if got := p.Decorations(v.State()); len(got) != 3 || got[0].From != 4 || got[0].To != 8 || got[0].Class != "match" {
+	if got := searchDecorations(v.State()); len(got) != 3 || got[0].From != 4 || got[0].To != 8 || got[0].Class != "match" {
 		t.Fatalf("decorations: %+v", got)
 	}
 	if !v.Can(FindNext) || v.State().Selection.From() != 1 {
@@ -27,7 +35,7 @@ func TestSearchStepsAndDecoratesAcrossMarks(t *testing.T) {
 		if !v.Run(step.cmd) {
 			t.Fatal("no match")
 		}
-		if got := p.Decorations(v.State()); len(got) != 3 || got[step.index].Class != "active" {
+		if got := searchDecorations(v.State()); len(got) != 3 || got[step.index].Class != "active" {
 			t.Fatalf("active %d: %+v", step.index, got)
 		}
 	}
@@ -49,7 +57,7 @@ func TestSearchStepsAndDecoratesAcrossMarks(t *testing.T) {
 }
 
 func TestSearchRangeAndBoundaries(t *testing.T) {
-	v := kitSession(t, SessionConfig{Markdown: "red red red", Plugins: []*Plugin{Search(SearchOptions{})}})
+	v := kitSession(t, SessionConfig{Markdown: "red red red"}, Search(SearchOptions{}))
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "red", Replace: "blue"}, &SearchRange{From: 5, To: 8}))
 	v.Dispatch(v.State().Tr().InsertText("🦊", 1, 1))
 	if !v.Run(FindNext) || v.State().Selection.From() != 7 || !v.Run(ReplaceAll) || v.Text() != "🦊red blue red" {
@@ -59,12 +67,12 @@ func TestSearchRangeAndBoundaries(t *testing.T) {
 	if v.Can(FindNext) || v.Can(ReplaceAll) {
 		t.Fatal("clearing query retained matches")
 	}
-	v = kitSession(t, SessionConfig{HTML: "<p>red<br>blue</p><p>green</p>", Plugins: []*Plugin{Search(SearchOptions{})}})
+	v = kitSession(t, SessionConfig{HTML: "<p>red<br>blue</p><p>green</p>"}, Search(SearchOptions{}))
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "red.*blue|blue.*green", Regexp: true}, nil))
 	if v.Can(FindNext) {
 		t.Fatal("matched across a leaf or block")
 	}
-	v = kitSession(t, SessionConfig{Markdown: "aaa", Plugins: []*Plugin{Search(SearchOptions{})}})
+	v = kitSession(t, SessionConfig{Markdown: "aaa"}, Search(SearchOptions{}))
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "aa"}, &SearchRange{From: 2, To: 4}))
 	if !v.Run(ReplaceAll) || v.Text() != "a" {
 		t.Fatalf("overlapping match outside scope hid a match inside: %q", v.Text())
@@ -72,8 +80,7 @@ func TestSearchRangeAndBoundaries(t *testing.T) {
 }
 
 func TestSearchQueryAndReplacement(t *testing.T) {
-	p := Search(SearchOptions{MatchClass: "match"})
-	v := kitSession(t, SessionConfig{Markdown: "**猫** 猫咪 Cat CAT c.t", Plugins: []*Plugin{p}})
+	v := kitSession(t, SessionConfig{Markdown: "**猫** 猫咪 Cat CAT c.t"}, Search(SearchOptions{MatchClass: "match"}))
 	set := func(q SearchQuery) *SearchState {
 		v.Dispatch(SetSearchState(v.State().Tr(), q, nil))
 		return SearchStateOf(v.State())
@@ -95,17 +102,16 @@ func TestSearchQueryAndReplacement(t *testing.T) {
 		t.Fatalf("groups: %q", v.Text())
 	}
 	set(SearchQuery{Text: "^", Regexp: true, Replace: "Prefix "})
-	if len(p.Decorations(v.State())) != 0 || !v.Run(ReplaceAll) || v.Text() != "Prefix 虎 猫咪 at-C AT-C c.t" {
+	if len(searchDecorations(v.State())) != 0 || !v.Run(ReplaceAll) || v.Text() != "Prefix 虎 猫咪 at-C AT-C c.t" {
 		t.Fatalf("empty match: %q", v.Text())
 	}
 }
 
-func searchParagraphSession(t *testing.T, text string, p *Plugin) *Session {
+func searchParagraphSession(t *testing.T, text string, ext Extension) *Session {
 	t.Helper()
 	return kitSession(t, SessionConfig{
-		JSON:    `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":` + strconv.Quote(text) + `}]}]}`,
-		Plugins: []*Plugin{p},
-	})
+		JSON: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":` + strconv.Quote(text) + `}]}]}`,
+	}, ext)
 }
 
 func TestSearchQueryLiteralAndUnquote(t *testing.T) {
@@ -204,14 +210,13 @@ func TestSearchDefaultMatchClasses(t *testing.T) {
 		{"match only", SearchOptions{MatchClass: "m"}, "m", "bg-amber-400/70"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := Search(tc.opts)
-			v := kitSession(t, SessionConfig{Markdown: "ab ab", Plugins: []*Plugin{p}})
+			v := kitSession(t, SessionConfig{Markdown: "ab ab"}, Search(tc.opts))
 			v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "ab"}, nil))
 			v.Dispatch(v.State().Tr().SetSelection(TextSelectionAt(v.State().Doc, 1, 1)))
 			if !v.Run(FindNext) {
 				t.Fatal("findNext did not apply")
 			}
-			got := p.Decorations(v.State())
+			got := searchDecorations(v.State())
 			if len(got) != 2 || got[0].Class != tc.active || got[1].Class != tc.match {
 				t.Fatalf("decorations = %+v, want active %q and match %q", got, tc.active, tc.match)
 			}
@@ -253,7 +258,7 @@ func searchSelected(v *Session) [2]int {
 
 func TestSearchFindNoWrapAndLoneMatch(t *testing.T) {
 	p := Search(SearchOptions{})
-	v := kitSession(t, SessionConfig{Markdown: "one two one\n\ntwo", Plugins: []*Plugin{p}})
+	v := kitSession(t, SessionConfig{Markdown: "one two one\n\ntwo"}, p)
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "two"}, nil))
 	searchSelect(t, v, 1, 1)
 	steps := []struct {
@@ -280,7 +285,7 @@ func TestSearchFindNoWrapAndLoneMatch(t *testing.T) {
 		}
 	}
 	// A selected match is not found again, even with wrapping.
-	v = kitSession(t, SessionConfig{Markdown: "one two one", Plugins: []*Plugin{p}})
+	v = kitSession(t, SessionConfig{Markdown: "one two one"}, p)
 	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "two"}, nil))
 	searchSelect(t, v, 1, 1)
 	if !v.Run(FindNext) || searchSelected(v) != [2]int{5, 8} {
@@ -385,5 +390,22 @@ func TestSearchCommandsRegisteredByName(t *testing.T) {
 		if v.RunNamed("setSearchState", args) {
 			t.Errorf("setSearchState applied with %s", name)
 		}
+	}
+}
+
+func TestSearchNamedCommandWithExtension(t *testing.T) {
+	s, err := NewSession(SessionConfig{
+		Extensions: append(StarterKit(StarterOptions{}), Search(SearchOptions{})),
+		Markdown:   "one two one",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "two"}}) {
+		t.Fatal("named setSearchState did not apply")
+	}
+	searchSelect(t, s, 1, 1)
+	if !s.RunNamed("findNext", nil) || searchSelected(s) != [2]int{5, 8} {
+		t.Fatalf("named findNext selected %v", searchSelected(s))
 	}
 }
