@@ -1428,7 +1428,7 @@ type Screen struct {
 	HeaderTitleStyleFunc, HeaderLargeTitleStyleFunc func() Style
 	// HeaderClass gives the system header its colors as classes: bg-*, text-* for the title, tint-* for the buttons. HeaderStyle wins over them. The header has no siblings: peer-* variants are logged and ignored.
 	HeaderClass string
-	// Animation is how the screen enters and leaves. ScreenShared fades between pages and moves views with matching MatchIDs between their frames.
+	// Animation is how the screen enters and leaves. ScreenShared fades between pages and moves views with matching MatchIDs between their frames; ScreenFade fades the page alone.
 	Animation ScreenAnimation
 	// OnTransitionStart and OnTransitionEnd bracket a push or pop. Without motion both run together. A cancelled interactive pop reports OnGestureCancel instead of OnTransitionEnd.
 	OnTransitionStart, OnTransitionEnd, OnGestureCancel func(ScreenTransitionEvent)

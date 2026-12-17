@@ -40,13 +40,13 @@ func (t *Tree) cancelPageGesture() {
 
 // pageMotion lives on the stack, which outlives a page removed on pop.
 type pageMotion struct {
-	top                             *node
-	scope                           *Scope
-	done                            func()
-	shader, native, shared, started bool
-	request                         uint32
-	from                            map[string]Bounds
-	bound                           []*node
+	top                                   *node
+	scope                                 *Scope
+	done                                  func()
+	shader, native, shared, fade, started bool
+	request                               uint32
+	from                                  map[string]Bounds
+	bound                                 []*node
 }
 
 // pageMatches visits only this page's layout tree. A nested stack and an overlay have their own transitions.
@@ -78,16 +78,19 @@ func (t *Tree) beginPageMotion(stack, last, top, page *node, closing, shader boo
 	env := t.root.Env()
 	native := env.hostUntracked() == OSIOS && top.screen.native
 	shared := s.Animation == ScreenShared && !shader
-	if env.reduce.GetUntracked() || !shader && (s.Animation == ScreenNone || !native && !shared) {
+	// A ScreenFade page cross-fades in the core where UIKit does not run
+	// the fade, as NSH's backends cross-fade it.
+	fade := s.Animation == ScreenFade && !shader && !native
+	if env.reduce.GetUntracked() || !shader && (s.Animation == ScreenNone || !native && !shared && !fade) {
 		if done != nil {
 			t.after(stack, done)
 		}
 		return
 	}
-	if done == nil && !shared {
+	if done == nil && !shared && !fade {
 		return
 	}
-	m := &pageMotion{top: top, done: done, native: native, shared: shared, shader: shader}
+	m := &pageMotion{top: top, done: done, native: native, shared: shared, fade: fade, shader: shader}
 	if t.pageMotions == nil {
 		t.pageMotions = make(map[*node]*pageMotion)
 	}
@@ -139,7 +142,7 @@ func (t *Tree) emitPageMotions() {
 			m.top.screen.transitionRequest = m.request
 			t.mark(m.top)
 		}
-		if !m.shared {
+		if !m.shared && !m.fade {
 			continue
 		}
 		t.within(stack.owner, func() { m.scope = stack.owner.Child() })
@@ -149,23 +152,25 @@ func (t *Tree) emitPageMotions() {
 				opacity := Mul(progress, Constant(m.top.style.Opacity.Value()))
 				t.bindPageView(m, m.top, &AnimatedStyle{Opacity: opacity})
 			}
-			left := Sub(Constant(1), progress)
-			pageMatches(m.top, func(n *node) {
-				from, ok := m.from[n.match]
-				if !ok || n.frame.Size.Width <= 0 || n.frame.Size.Height <= 0 {
-					return
-				}
-				delete(m.from, n.match)
-				to := t.surfaceBounds(n)
-				x := from.Origin.X - to.Origin.X + (from.Size.Width-to.Size.Width)/2
-				y := from.Origin.Y - to.Origin.Y + (from.Size.Height-to.Size.Height)/2
-				t.bindPageView(m, n, &AnimatedStyle{
-					TranslateX: Mul(left, Constant(x)),
-					TranslateY: Mul(left, Constant(y)),
-					ScaleX:     Add(progress, Mul(left, Constant(from.Size.Width/to.Size.Width))),
-					ScaleY:     Add(progress, Mul(left, Constant(from.Size.Height/to.Size.Height))),
+			if m.shared {
+				left := Sub(Constant(1), progress)
+				pageMatches(m.top, func(n *node) {
+					from, ok := m.from[n.match]
+					if !ok || n.frame.Size.Width <= 0 || n.frame.Size.Height <= 0 {
+						return
+					}
+					delete(m.from, n.match)
+					to := t.surfaceBounds(n)
+					x := from.Origin.X - to.Origin.X + (from.Size.Width-to.Size.Width)/2
+					y := from.Origin.Y - to.Origin.Y + (from.Size.Height-to.Size.Height)/2
+					t.bindPageView(m, n, &AnimatedStyle{
+						TranslateX: Mul(left, Constant(x)),
+						TranslateY: Mul(left, Constant(y)),
+						ScaleX:     Add(progress, Mul(left, Constant(from.Size.Width/to.Size.Width))),
+						ScaleY:     Add(progress, Mul(left, Constant(from.Size.Height/to.Size.Height))),
+					})
 				})
-			})
+			}
 			m.from = nil
 			m.scope.StartAnimation(Timing(progress, 1, TimingConfig{Duration: 350 * time.Millisecond, Easing: BezierEasing(driver.KeyboardCurve)}), func(bool) {
 				if !m.native {
