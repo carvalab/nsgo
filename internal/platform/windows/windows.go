@@ -1727,7 +1727,6 @@ func (w *window) apply(b *driver.MountBatch) {
 	w.devGeometry.Begin(b.GeometryVersion)
 	defer func() { w.devGeometry.End(); w.reportGeometry() }()
 	w.batch++
-	w.uiaSiblings = nil
 	var rescroll, loads, gpuConfigured, gpuResized, activeChanged []*view
 	var batchAnnounced map[string]bool
 	structure := false  // views came or went, for UI Automation
