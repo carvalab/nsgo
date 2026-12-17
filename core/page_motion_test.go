@@ -151,3 +151,66 @@ func TestScreenTransitionNativeEndAndGestureCancellation(t *testing.T) {
 		t.Fatalf("events %v, want %v", *events, want)
 	}
 }
+
+func heroPage(pushed *Signal[bool], source Node) Node {
+	return Stack{Style: Style{FlexGrow: 1}, Children: []Node{
+		Screen{TestID: "main", Children: []Node{source}},
+		Show{When: pushed.Get, Then: func(*Scope) Node {
+			return Screen{TestID: "detail", Animation: ScreenShared, Children: []Node{
+				View{TestID: "destination", MatchID: "card", Style: Style{Position: Absolute, Left: Pt(50), Top: Pt(10), Width: Pt(160), Height: Pt(40)}},
+			}}
+		}},
+	}}
+}
+
+func TestScreenSharedSkipsASourceScrolledOutOfView(t *testing.T) {
+	var pushed *Signal[bool]
+	h := newPhone(t, Environment{OS: OSWindows}, func(cx *Scope) Node {
+		pushed = NewSignal(cx, false)
+		return heroPage(pushed, Scroll{TestID: "scroll", Style: Style{Width: Pt(300), Height: Pt(200)}, Children: []Node{
+			View{Style: Style{Height: Pt(400), FlexShrink: NoShrink}},
+			View{TestID: "source", MatchID: "card", Style: Style{Width: Pt(80), Height: Pt(40), FlexShrink: NoShrink}},
+		}})
+	})
+	h.commit()
+	if b := h.tree.surfaceBounds(h.find("source")); b.Origin.Y < 200 {
+		t.Fatalf("source shows at y %v, want it scrolled out of view", b.Origin.Y)
+	}
+	pushed.Set(true)
+	h.commit()
+	hero := h.find("destination")
+	if hero.anim != nil && hero.anim.page != nil {
+		t.Fatalf("a hero whose source is scrolled out of view flew: %+v", hero.anim.page)
+	}
+}
+
+func TestScreenSharedSkipsAHeroScrolledOutOfThePoppedPage(t *testing.T) {
+	var pushed *Signal[bool]
+	h := newPhone(t, Environment{OS: OSWindows}, func(cx *Scope) Node {
+		pushed = NewSignal(cx, false)
+		return Stack{Style: Style{FlexGrow: 1}, Children: []Node{
+			Screen{TestID: "main", Children: []Node{
+				View{TestID: "source", MatchID: "card", Style: Style{Position: Absolute, Left: Pt(10), Top: Pt(10), Width: Pt(80), Height: Pt(40)}},
+			}},
+			Show{When: pushed.Get, Then: func(*Scope) Node {
+				return Screen{TestID: "detail", Animation: ScreenShared, Children: []Node{
+					Scroll{TestID: "scroll", Style: Style{Width: Pt(300), Height: Pt(200)}, Children: []Node{
+						View{Style: Style{Height: Pt(400), FlexShrink: NoShrink}},
+						View{TestID: "destination", MatchID: "card", Style: Style{Width: Pt(160), Height: Pt(40), FlexShrink: NoShrink}},
+					}},
+				}}
+			}},
+		}}
+	})
+	h.commit()
+	pushed.Set(true)
+	finishPage(t, h, h.commit())
+	if b := h.tree.surfaceBounds(h.find("destination")); b.Origin.Y < 200 {
+		t.Fatalf("destination shows at y %v, want it scrolled out of view", b.Origin.Y)
+	}
+	pushed.Set(false)
+	h.commit()
+	if source := h.find("source"); source.anim != nil && source.anim.page != nil {
+		t.Fatalf("the source flew back into a hero scrolled out of view: %+v", source.anim.page)
+	}
+}

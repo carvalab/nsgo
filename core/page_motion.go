@@ -96,11 +96,32 @@ func (t *Tree) beginPageMotion(stack, last, top, page *node, closing, shader boo
 		// Save the source before the next layout hides it. The destination is read after layout, including on a pop to an already mounted page.
 		m.from = make(map[string]Bounds)
 		pageMatches(last, func(n *node) {
-			if n.created && n.frame.Size.Width > 0 && n.frame.Size.Height > 0 {
+			if t.heroShowing(n) {
 				m.from[n.match] = t.surfaceBounds(n)
 			}
 		})
 	}
+}
+
+// heroShowing reports whether n shows: laid out and not scrolled out of
+// the scroll views around it. A shared element pairs only with a source
+// that shows, so one scrolled away flies nothing.
+func (t *Tree) heroShowing(n *node) bool {
+	if !n.created || n.frame.Size.Width <= 0 || n.frame.Size.Height <= 0 {
+		return false
+	}
+	own := t.surfaceBounds(n)
+	for p := n.parent; p != nil; p = p.parent {
+		if p.scroll == nil {
+			continue
+		}
+		box := t.surfaceBounds(p)
+		if own.Origin.X+own.Size.Width <= box.Origin.X || own.Origin.X >= box.Origin.X+box.Size.Width ||
+			own.Origin.Y+own.Size.Height <= box.Origin.Y || own.Origin.Y >= box.Origin.Y+box.Size.Height {
+			return false
+		}
+	}
+	return true
 }
 
 // emitPageMotions binds the incoming views after layout and before emit computes their transformed overflow.
