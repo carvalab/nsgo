@@ -667,7 +667,7 @@ func readEnvironmentAppearance(r *reader, env *driver.Environment) {
 		}
 	}
 	if len(r.buf) >= 4 {
-		env.LocaleSettings.ShortDatePattern = r.str()
+		env.LocaleSettings.ShortDatePattern = driver.CleanShortDatePattern(r.str())
 	}
 }
 

@@ -965,7 +965,7 @@ func posixDatePattern(format string) string {
 		}
 		format = rest[1:]
 	}
-	return out.String()
+	return driver.CleanShortDatePattern(out.String())
 }
 
 var (

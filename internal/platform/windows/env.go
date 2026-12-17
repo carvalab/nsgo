@@ -809,29 +809,7 @@ func localeSettings() driver.LocaleSettings {
 
 // Windows uses ddd and dddd for weekdays, g for the era and yyyy for a full year. Quoted text is literal in both formats.
 func windowsDatePattern(picture string) string {
-	var out strings.Builder
-	quoted := false
-	for len(picture) > 0 {
-		c := picture[0]
-		n := 1
-		for n < len(picture) && picture[n] == c {
-			n++
-		}
-		part := picture[:n]
-		picture = picture[n:]
-		switch {
-		case c == '\'' && n%2 == 1:
-			quoted = !quoted
-		case !quoted && c == 'd' && n >= 3:
-			part = strings.Repeat("E", min(n, 4))
-		case !quoted && c == 'y' && n != 2:
-			part = "y"
-		case !quoted && c == 'g':
-			part = "G"
-		}
-		out.WriteString(part)
-	}
-	return out.String()
+	return driver.WindowsShortDatePattern(picture)
 }
 
 // rightToLeft reports whether locale's script reads right to left.
