@@ -62,6 +62,7 @@ On macOS and Windows the input speaks the whole document through `Input.Accessib
 | A default look from the theme's tokens | None in `base`: `Classes` and `Styles` give every part, and `ui/richeditor` the look | `base` has no look |
 | `bg-amber-400/30` and `bg-amber-400/70` as the search match classes | None in `base`: the app sets `MatchClass` and `ActiveMatchClass` | `base` has no look |
 | A search re-run on selection changes, and Unicode-aware `\b`, `\w`, `\d` and `\s` in regular expressions | Matches are found when the query or document changes, from the document start, and navigation steps over the same non-overlapping matches the view draws; Go's `regexp` classes `\b`, `\w`, `\d` and `\s` are ASCII-only | Stepping through matches needs no document scan, and the view draws what navigation selects |
+| Go's `regexp` replacement syntax `${name}` and `$10` | `$&`, `$$` and `$1`..`$9`, as NSH and `prosemirror-search` | One replacement syntax across platforms |
 | `Arc<Mutex<…>>` sessions used from any thread | A session on the engine goroutine | The graph has the same rule; a lock would guard nothing else |
 | Transforms return errors at each step | `Transform.Err` holds the first, after which it takes no more | Commands chain steps, and a failed transaction refuses to apply whole |
 | Paste rules | Pasted text with Markdown's syntax reads as Markdown | One parser for the same marks |
