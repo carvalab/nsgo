@@ -15,7 +15,7 @@
 | `tablemap.go`, `tablecommands.go`, `tablepaste.go` | prosemirror-tables: `TableMap`, `CellSelection`, `FixTables`, `TableEditing` and the table commands, with moving rows and columns, setting sizes and pasting cells |
 | `gapcursor.go` | prosemirror-gapcursor: `GapCursor`, `FindGapCursorFrom` and its plugin |
 | `kit.go`, `link.go` | `Extension`, `Build`, `StarterKit`, `TableKit`, `Link`, `CharacterCount`, `Suggestion`, `Mention` |
-| `search.go` | The `Search` plugin, match decorations, navigation and replacement commands |
+| `search.go` | The `Search` plugin, its named commands, match decorations, navigation and replacement commands |
 | `format.go`, `markdown.go`, `html.go` | JSON, plain text, Markdown and HTML |
 | `session.go` | `Session`: the one live editor a view and the app share |
 | `view.go`, `geometry.go`, `input.go`, `touch.go`, `tableview.go`, `blockdrag.go` | The view: blocks and spans, positions to points and back, typing, keys and presses, touch selection with handles and system edit menus, tables' grids and handles, blocks a handle drags |
@@ -60,7 +60,7 @@ On macOS and Windows the input speaks the whole document through `Input.Accessib
 | NSH | NSGo | Why |
 | --- | --- | --- |
 | A default look from the theme's tokens | None in `base`: `Classes` and `Styles` give every part, and `ui/richeditor` the look | `base` has no look |
-| JS replacement syntax and a new search on selection changes | Literal replacements or Go's `regexp.ExpandString` for expressions, with navigation over the same non-overlapping matches the view draws | Apps use Go's capture syntax, and stepping through matches needs no document scan |
+| A search re-run on selection changes, and Unicode-aware `\b`, `\w`, `\d` and `\s` in regular expressions | Matches are found when the query or document changes, from the document start, and navigation steps over the same non-overlapping matches the view draws; Go's `regexp` classes `\b`, `\w`, `\d` and `\s` are ASCII-only | Stepping through matches needs no document scan, and the view draws what navigation selects |
 | `Arc<Mutex<…>>` sessions used from any thread | A session on the engine goroutine | The graph has the same rule; a lock would guard nothing else |
 | Transforms return errors at each step | `Transform.Err` holds the first, after which it takes no more | Commands chain steps, and a failed transaction refuses to apply whole |
 | Paste rules | Pasted text with Markdown's syntax reads as Markdown | One parser for the same marks |
