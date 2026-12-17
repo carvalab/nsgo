@@ -240,3 +240,104 @@ func TestSearchQueryWholeWordUnicode(t *testing.T) {
 		}
 	}
 }
+
+func searchSelect(t *testing.T, v *Session, from, to int) {
+	t.Helper()
+	v.Dispatch(v.State().Tr().SetSelection(TextSelectionAt(v.State().Doc, from, to)))
+}
+
+func searchSelected(v *Session) [2]int {
+	sel := v.State().Selection
+	return [2]int{sel.From(), sel.To()}
+}
+
+func TestSearchFindNoWrapAndLoneMatch(t *testing.T) {
+	p := Search(SearchOptions{})
+	v := kitSession(t, SessionConfig{Markdown: "one two one\n\ntwo", Plugins: []*Plugin{p}})
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "two"}, nil))
+	searchSelect(t, v, 1, 1)
+	steps := []struct {
+		name string
+		cmd  Command
+		ok   bool
+		want [2]int
+	}{
+		{"findNext", FindNext, true, [2]int{5, 8}},
+		{"findNext again", FindNext, true, [2]int{14, 17}},
+		{"findNext wraps", FindNext, true, [2]int{5, 8}},
+		{"findPrev wraps", FindPrev, true, [2]int{14, 17}},
+		{"findPrev", FindPrev, true, [2]int{5, 8}},
+		{"findPrevNoWrap stops", FindPrevNoWrap, false, [2]int{5, 8}},
+		{"findNextNoWrap", FindNextNoWrap, true, [2]int{14, 17}},
+		{"findNextNoWrap stops", FindNextNoWrap, false, [2]int{14, 17}},
+	}
+	for _, step := range steps {
+		if got := v.Run(step.cmd); got != step.ok {
+			t.Fatalf("%s applied = %v, want %v", step.name, got, step.ok)
+		}
+		if got := searchSelected(v); got != step.want {
+			t.Fatalf("%s selected %v, want %v", step.name, got, step.want)
+		}
+	}
+	// A selected match is not found again, even with wrapping.
+	v = kitSession(t, SessionConfig{Markdown: "one two one", Plugins: []*Plugin{p}})
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "two"}, nil))
+	searchSelect(t, v, 1, 1)
+	if !v.Run(FindNext) || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("selection = %v", searchSelected(v))
+	}
+	if v.Run(FindNext) || v.Run(FindPrev) {
+		t.Fatal("found the selected match again")
+	}
+	// An invalid query applies no command.
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "(", Regexp: true}, nil))
+	for name, cmd := range map[string]Command{"findNext": FindNext, "replaceNext": ReplaceNext, "replaceAll": ReplaceAll} {
+		if v.Run(cmd) {
+			t.Errorf("%s applied with an invalid query", name)
+		}
+	}
+}
+
+func TestSearchReplaceNextAndCurrent(t *testing.T) {
+	p := Search(SearchOptions{})
+	v := searchParagraphSession(t, "cat cat cat", p)
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "cat", Replace: "dog"}, nil))
+	searchSelect(t, v, 2, 2)
+	if !v.Run(ReplaceNext) || v.Text() != "cat cat cat" || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("first replaceNext: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.Run(ReplaceNext) || v.Text() != "cat dog cat" || searchSelected(v) != [2]int{9, 12} {
+		t.Fatalf("second replaceNext: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.Run(ReplaceNext) || v.Text() != "cat dog dog" || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("third replaceNext: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.Run(ReplaceCurrent) || v.Text() != "dog dog dog" || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("replaceCurrent: %q %v", v.Text(), searchSelected(v))
+	}
+	if v.Run(ReplaceCurrent) {
+		t.Fatal("replaceCurrent applied to an unrelated selection")
+	}
+}
+
+func TestSearchReplaceNextNoWrapAndMapping(t *testing.T) {
+	p := Search(SearchOptions{})
+	v := searchParagraphSession(t, "cat cat", p)
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "cat", Replace: "dog"}, nil))
+	searchSelect(t, v, 5, 5)
+	if !v.Run(FindNextNoWrap) || !v.Run(ReplaceNextNoWrap) || v.Text() != "cat dog" || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("no wrap: %q %v", v.Text(), searchSelected(v))
+	}
+	v = searchParagraphSession(t, "aa aa aa", p)
+	v.Dispatch(SetSearchState(v.State().Tr(), SearchQuery{Text: "aa", Replace: "b"}, nil))
+	searchSelect(t, v, 1, 1)
+	if !v.Run(FindNext) || searchSelected(v) != [2]int{1, 3} {
+		t.Fatalf("selection = %v", searchSelected(v))
+	}
+	if !v.Run(ReplaceNext) || v.Text() != "b aa aa" || searchSelected(v) != [2]int{3, 5} {
+		t.Fatalf("first replacement: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.Run(ReplaceNext) || v.Text() != "b b aa" || searchSelected(v) != [2]int{5, 7} {
+		t.Fatalf("second replacement: %q %v", v.Text(), searchSelected(v))
+	}
+}

@@ -286,34 +286,55 @@ func (st *SearchState) scanRun(text string, start int) {
 	}
 }
 
-// FindNext and FindPrev select the next or previous match, wrapping at the ends.
+// FindNext and FindNextNoWrap select the next match; FindPrev and FindPrevNoWrap select the previous one. The plain forms wrap at the ends.
 var (
-	FindNext = findMatch(false)
-	FindPrev = findMatch(true)
+	FindNext       = findMatch(false, true)
+	FindNextNoWrap = findMatch(false, false)
+	FindPrev       = findMatch(true, true)
+	FindPrevNoWrap = findMatch(true, false)
 )
 
-func findMatch(backward bool) Command {
+func findMatch(backward, wrap bool) Command {
 	return func(s *State, dispatch func(*Transaction)) bool {
 		st := SearchStateOf(s)
 		if st == nil || len(st.Matches) == 0 {
 			return false
 		}
 		n := len(st.Matches)
+		sel := s.Selection
+		from, to := 0, s.Doc.Content.Size
+		if st.Range != nil {
+			from, to = st.Range.From, st.Range.To
+		}
 		var i int
 		if backward {
 			i = sort.Search(n, func(i int) bool {
 				m := st.Matches[i]
-				return m.To > s.Selection.From() || m.From == s.Selection.From()
+				return m.To > sel.From() || m.From == sel.From()
 			}) - 1
 			if i < 0 {
+				if !wrap {
+					return false
+				}
+				start := min(max(sel.To(), from), to)
+				if st.Matches[n-1].From < start {
+					return false
+				}
 				i = n - 1
 			}
 		} else {
 			i = sort.Search(n, func(i int) bool {
 				m := st.Matches[i]
-				return m.From >= s.Selection.To() && m.To > s.Selection.To()
+				return m.From >= sel.To() && m.To > sel.To()
 			})
 			if i == n {
+				if !wrap {
+					return false
+				}
+				end := min(max(sel.From(), from), to)
+				if st.Matches[0].To > end {
+					return false
+				}
 				i = 0
 			}
 		}
@@ -325,11 +346,84 @@ func findMatch(backward bool) Command {
 	}
 }
 
-// ReplaceCurrent changes only an exact selected match and selects its replacement. ReplaceAll changes every match in one undo step.
+// selectedMatchIndex is the index of the match equal to the selection, or -1.
+func selectedMatchIndex(s *State, st *SearchState) int {
+	sel := s.Selection
+	if sel.Empty() {
+		return -1
+	}
+	i := sort.Search(len(st.Matches), func(i int) bool { return st.Matches[i].From >= sel.From() })
+	if i == len(st.Matches) || st.Matches[i] != (SearchRange{sel.From(), sel.To()}) {
+		return -1
+	}
+	return i
+}
+
+// ReplaceNext replaces the selected match and selects the next, wrapping; with no match selected it selects the next match. ReplaceNextNoWrap does not wrap. ReplaceCurrent changes only an exact selected match and selects its replacement. ReplaceAll changes every match in one undo step.
 var (
-	ReplaceCurrent = replaceMatches(false)
-	ReplaceAll     = replaceMatches(true)
+	ReplaceNext       = replaceNext(true)
+	ReplaceNextNoWrap = replaceNext(false)
+	ReplaceCurrent    = replaceMatches(false)
+	ReplaceAll        = replaceMatches(true)
 )
+
+func replaceNext(wrap bool) Command {
+	return func(s *State, dispatch func(*Transaction)) bool {
+		st := SearchStateOf(s)
+		if st == nil || len(st.Matches) == 0 {
+			return false
+		}
+		i := selectedMatchIndex(s, st)
+		if i < 0 {
+			return findMatch(false, wrap)(s, dispatch)
+		}
+		if dispatch == nil {
+			return true
+		}
+		m := st.Matches[i]
+		after := -1
+		if i+1 < len(st.Matches) {
+			after = i + 1
+		} else if wrap && i > 0 {
+			after = 0
+		}
+		replacement := st.replacement(i)
+		tr := CloseHistory(s.Tr())
+		if !replaceSearchMatch(tr, s, m, replacement) {
+			return false
+		}
+		anchor, head := m.From, m.From+utf16Len(replacement)
+		if after >= 0 {
+			a := st.Matches[after]
+			anchor, head = tr.Mapping.Map(a.From, 1), tr.Mapping.Map(a.To, -1)
+		}
+		tr.SetSelection(TextSelectionAt(tr.Doc, anchor, head)).ScrollIntoView()
+		dispatch(tr)
+		return true
+	}
+}
+
+func (st *SearchState) replacement(i int) string {
+	replace := st.Query.Replace
+	if !st.Query.Literal {
+		replace = unquote(replace)
+	}
+	return expandReplacement(replace, st.captures[i].groups())
+}
+
+func replaceSearchMatch(tr *Transaction, s *State, m SearchRange, replacement string) bool {
+	if replacement == "" {
+		tr.Delete(m.From, m.To)
+	} else {
+		start := s.Doc.Resolve(m.From)
+		marks := start.MarksAcross(s.Doc.Resolve(m.To))
+		if m.From == m.To {
+			marks = start.MarksHere()
+		}
+		tr.ReplaceWith(m.From, m.To, s.Schema.Text(replacement, marks...))
+	}
+	return tr.Err == nil
+}
 
 func replaceMatches(all bool) Command {
 	return func(s *State, dispatch func(*Transaction)) bool {
@@ -339,8 +433,8 @@ func replaceMatches(all bool) Command {
 		}
 		lo, hi := 0, len(st.Matches)
 		if !all {
-			lo = sort.Search(hi, func(i int) bool { return st.Matches[i].From >= s.Selection.From() })
-			if lo == hi || st.Matches[lo] != (SearchRange{s.Selection.From(), s.Selection.To()}) {
+			lo = selectedMatchIndex(s, st)
+			if lo < 0 {
 				return false
 			}
 			hi = lo + 1
@@ -352,22 +446,8 @@ func replaceMatches(all bool) Command {
 		// Later edits leave every earlier position valid, including a match split by formatting marks.
 		for i := hi - 1; i >= lo; i-- {
 			m := st.Matches[i]
-			replacement := st.Query.Replace
-			if !st.Query.Literal {
-				replacement = unquote(replacement)
-			}
-			replacement = expandReplacement(replacement, st.captures[i].groups())
-			if replacement == "" {
-				tr.Delete(m.From, m.To)
-			} else {
-				start := s.Doc.Resolve(m.From)
-				marks := start.MarksAcross(s.Doc.Resolve(m.To))
-				if m.From == m.To {
-					marks = start.MarksHere()
-				}
-				tr.ReplaceWith(m.From, m.To, s.Schema.Text(replacement, marks...))
-			}
-			if tr.Err != nil {
+			replacement := st.replacement(i)
+			if !replaceSearchMatch(tr, s, m, replacement) {
 				return false
 			}
 			if !all {
