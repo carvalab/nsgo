@@ -327,7 +327,10 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 				offset, thickness = float64(d.textStyle.BaselineShift)-top-thick/2, thick
 			}
 			if len(runSpans) > 0 && !runSpans[0].defaultPos {
-				// A run with an explicit offset or thickness keeps its own.
+				// A run with an explicit offset or thickness keeps its own;
+				// touching pieces at one place still make one line, so dashes run on.
+				type piece struct{ left, right, top, thickness float64 }
+				var pieces []piece
 				for _, rs := range runSpans {
 					var segs [][2]float64
 					if line == l.truncated && l.ellipsized {
@@ -347,12 +350,17 @@ func (l *Layout) place(decos []decoration, atts []driver.TextAttachment, fonts [
 						if line == l.truncated && l.clip > 0 {
 							left, right = max(left, 0), min(right, l.clip)
 						}
-						if w := right - left; w > 0 {
-							l.over = append(l.over, box{rect: Rect(left, o.Y-float64(d.textStyle.BaselineShift)+rs.top, w, rs.thickness),
-								color: d.color, style: d.style})
+						if right > left {
+							pieces = append(pieces, piece{left, right, rs.top, rs.thickness})
 						}
 					}
 				}
+				driver.DecorationStrokes(pieces,
+					func(p piece) ([2]float64, float64, float64) { return [2]float64{p.top, p.thickness}, p.left, p.right },
+					func(run []piece, left, right float64) {
+						l.over = append(l.over, box{rect: Rect(left, o.Y-float64(d.textStyle.BaselineShift)+run[0].top, right-left, run[0].thickness),
+							color: d.color, style: d.style})
+					})
 				continue
 			}
 			var segs [][2]float64
