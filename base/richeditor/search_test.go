@@ -226,8 +226,8 @@ func TestSearchDefaultMatchClasses(t *testing.T) {
 
 func TestSearchQueryWholeWordUnicode(t *testing.T) {
 	p := Search(SearchOptions{})
-	count := func(q SearchQuery) int {
-		v := searchParagraphSession(t, "e\u0301x a٣ a a_b", p)
+	count := func(text string, q SearchQuery) int {
+		v := searchParagraphSession(t, text, p)
 		v.Dispatch(SetSearchState(v.State().Tr(), q, nil))
 		return len(SearchStateOf(v.State()).Matches)
 	}
@@ -240,9 +240,16 @@ func TestSearchQueryWholeWordUnicode(t *testing.T) {
 		{"a", 1},
 	} {
 		q := SearchQuery{Text: tc.text, WholeWord: true}
-		if got := count(q); got != tc.want {
+		if got := count("e\u0301x a٣ a a_b", q); got != tc.want {
 			t.Errorf("whole-word %q matched %d, want %d", tc.text, got, tc.want)
 		}
+	}
+	// U+093E is a Devanagari vowel sign: Other_Alphabetic, neither a letter nor a number.
+	if got := count("e\u093Ex", SearchQuery{Text: "e", WholeWord: true}); got != 0 {
+		t.Errorf("whole-word e before U+093E matched %d, want 0", got)
+	}
+	if got := count("a\u093Eb", SearchQuery{Text: "\u093E", WholeWord: true}); got != 0 {
+		t.Errorf("whole-word U+093E matched %d, want 0", got)
 	}
 }
 
@@ -349,7 +356,7 @@ func TestSearchReplaceNextNoWrapAndMapping(t *testing.T) {
 
 func TestSearchCommandsRegisteredByName(t *testing.T) {
 	p := Search(SearchOptions{})
-	v := searchParagraphSession(t, "one two one", p)
+	v := searchParagraphSession(t, "one two one two", p)
 	for _, name := range []string{
 		"setSearchState", "findNext", "findNextNoWrap", "findPrev", "findPrevNoWrap",
 		"replaceNext", "replaceNextNoWrap", "replaceCurrent", "replaceAll",
@@ -361,12 +368,29 @@ func TestSearchCommandsRegisteredByName(t *testing.T) {
 	if !v.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "two", Replace: "2"}}) {
 		t.Fatal("named setSearchState did not apply")
 	}
-	searchSelect(t, v, 1, 1)
-	if !v.RunNamed("findNext", nil) || searchSelected(v) != [2]int{5, 8} {
-		t.Fatalf("named findNext selected %v", searchSelected(v))
+	steps := []struct {
+		name string
+		ok   bool
+		sel  [2]int
+	}{
+		{"findNext", true, [2]int{5, 8}},
+		{"findNext", true, [2]int{13, 16}},
+		{"findNext", true, [2]int{5, 8}},
+		{"findNextNoWrap", true, [2]int{13, 16}},
+		{"findNextNoWrap", false, [2]int{13, 16}},
+		{"findPrev", true, [2]int{5, 8}},
+		{"findPrev", true, [2]int{13, 16}},
+		{"findPrevNoWrap", true, [2]int{5, 8}},
+		{"findPrevNoWrap", false, [2]int{5, 8}},
 	}
-	if !v.RunNamed("replaceAll", nil) || v.Text() != "one 2 one" {
-		t.Fatalf("named replaceAll: %q", v.Text())
+	searchSelect(t, v, 1, 1)
+	for _, step := range steps {
+		if got := v.RunNamed(step.name, nil); got != step.ok {
+			t.Fatalf("%s applied = %v, want %v", step.name, got, step.ok)
+		}
+		if got := searchSelected(v); got != step.sel {
+			t.Fatalf("%s selected %v, want %v", step.name, got, step.sel)
+		}
 	}
 	if !v.RunNamed("setSearchState", Attrs{
 		"query": map[string]any{"search": "one"},
@@ -382,13 +406,73 @@ func TestSearchCommandsRegisteredByName(t *testing.T) {
 	if !v.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "one"}, "range": &r}) {
 		t.Fatal("named setSearchState with a range did not apply")
 	}
-	for name, args := range map[string]Attrs{
-		"no query":      nil,
-		"flat search":   {"search": "one"},
-		"invalid query": {"query": 1},
-	} {
+
+	replace := func(text string, from, to int) *Session {
+		s := searchParagraphSession(t, text, p)
+		if !s.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "cat", Replace: "dog"}}) {
+			t.Fatal("named setSearchState for replacement did not apply")
+		}
+		searchSelect(t, s, from, to)
+		return s
+	}
+	v = replace("cat cat cat", 2, 2)
+	if !v.RunNamed("replaceNext", nil) || v.Text() != "cat cat cat" || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("replaceNext with no selection: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.RunNamed("replaceNext", nil) || v.Text() != "cat dog cat" || searchSelected(v) != [2]int{9, 12} {
+		t.Fatalf("replaceNext second: %q %v", v.Text(), searchSelected(v))
+	}
+	if !v.RunNamed("replaceNext", nil) || v.Text() != "cat dog dog" || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("replaceNext wrap: %q %v", v.Text(), searchSelected(v))
+	}
+	v = replace("cat cat", 5, 8)
+	if !v.RunNamed("replaceNext", nil) || v.Text() != "cat dog" || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("replaceNext wraps after last: %q %v", v.Text(), searchSelected(v))
+	}
+	v = replace("cat cat", 5, 8)
+	if !v.RunNamed("replaceNextNoWrap", nil) || v.Text() != "cat dog" || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("replaceNextNoWrap after last: %q %v", v.Text(), searchSelected(v))
+	}
+	v = replace("cat cat", 1, 4)
+	if !v.RunNamed("replaceCurrent", nil) || v.Text() != "dog cat" || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("replaceCurrent: %q %v", v.Text(), searchSelected(v))
+	}
+	if v.RunNamed("replaceCurrent", nil) {
+		t.Fatal("replaceCurrent applied to its replacement")
+	}
+	v = replace("cat cat", 1, 1)
+	if !v.RunNamed("replaceAll", nil) || v.Text() != "dog dog" || UndoDepth(v.State()) != 1 {
+		t.Fatalf("replaceAll: %q depth %d", v.Text(), UndoDepth(v.State()))
+	}
+}
+
+func TestSearchNamedSetSearchStateRejectsBadArgs(t *testing.T) {
+	p := Search(SearchOptions{})
+	v := searchParagraphSession(t, "one two one", p)
+	if !v.RunNamed("setSearchState", Attrs{"query": map[string]any{"search": "one"}}) {
+		t.Fatal("valid setSearchState did not apply")
+	}
+	if got := len(SearchStateOf(v.State()).Matches); got != 2 {
+		t.Fatalf("matches = %d, want 2", got)
+	}
+	bad := map[string]Attrs{
+		"no query":               nil,
+		"flat search":            {"search": "one"},
+		"invalid query":          {"query": 1},
+		"non-string search":      {"query": map[string]any{"search": 1}},
+		"non-string replace":     {"query": map[string]any{"search": "two", "replace": 1}},
+		"missing range to":       {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": 1}},
+		"missing range from":     {"query": map[string]any{"search": "two"}, "range": map[string]any{"to": 2}},
+		"negative range from":    {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": -1, "to": 2}},
+		"negative range to":      {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": 1, "to": -2}},
+		"negative pointer range": {"query": SearchQuery{Text: "two"}, "range": &SearchRange{From: -1, To: 2}},
+	}
+	for name, args := range bad {
 		if v.RunNamed("setSearchState", args) {
 			t.Errorf("setSearchState applied with %s", name)
+		}
+		if got := len(SearchStateOf(v.State()).Matches); got != 2 {
+			t.Errorf("setSearchState with %s changed highlights: %d matches, want 2", name, got)
 		}
 	}
 }

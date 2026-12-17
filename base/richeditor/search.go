@@ -1,6 +1,7 @@
 package richeditor
 
 import (
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -166,11 +167,26 @@ func parseSearchArgs(a Attrs) (SearchQuery, *SearchRange, bool) {
 	case SearchQuery:
 		q = v
 	case map[string]any:
-		q.Text, _ = v["search"].(string)
+		str := func(key string) (string, bool) {
+			switch field := v[key].(type) {
+			case nil:
+				return "", true
+			case string:
+				return field, true
+			default:
+				return "", false
+			}
+		}
+		var ok bool
+		if q.Text, ok = str("search"); !ok {
+			return SearchQuery{}, nil, false
+		}
+		if q.Replace, ok = str("replace"); !ok {
+			return SearchQuery{}, nil, false
+		}
 		q.CaseSensitive, _ = v["caseSensitive"].(bool)
 		q.Literal, _ = v["literal"].(bool)
 		q.Regexp, _ = v["regexp"].(bool)
-		q.Replace, _ = v["replace"].(string)
 		q.WholeWord, _ = v["wholeWord"].(bool)
 	default:
 		return SearchQuery{}, nil, false
@@ -180,11 +196,26 @@ func parseSearchArgs(a Attrs) (SearchQuery, *SearchRange, bool) {
 	case nil:
 	case *SearchRange:
 		if v != nil {
+			if v.From < 0 || v.To < 0 {
+				return SearchQuery{}, nil, false
+			}
 			c := *v
 			r = &c
 		}
 	case map[string]any:
-		r = &SearchRange{From: int(num(v["from"])), To: int(num(v["to"]))}
+		pos := func(key string) (int, bool) {
+			f, ok := normalize(v[key]).(float64)
+			if !ok || f < 0 || f != math.Trunc(f) || f > float64(^uint(0)>>1) {
+				return 0, false
+			}
+			return int(f), true
+		}
+		from, okFrom := pos("from")
+		to, okTo := pos("to")
+		if !okFrom || !okTo {
+			return SearchQuery{}, nil, false
+		}
+		r = &SearchRange{From: from, To: to}
 	default:
 		return SearchQuery{}, nil, false
 	}
@@ -256,9 +287,7 @@ func expandReplacement(replace string, groups []string) string {
 				i += 2
 				continue
 			case c == '&':
-				if len(groups) > 0 {
-					out.WriteString(groups[0])
-				}
+				out.WriteString(groups[0])
 				i += 2
 				continue
 			case c >= '1' && c <= '9':
@@ -271,9 +300,6 @@ func expandReplacement(replace string, groups []string) string {
 			}
 		}
 		_, size := utf8.DecodeRuneInString(replace[i:])
-		if size == 0 {
-			size = 1
-		}
 		out.WriteString(replace[i : i+size])
 		i += size
 	}
