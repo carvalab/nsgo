@@ -466,6 +466,7 @@ func TestSearchNamedSetSearchStateRejectsBadArgs(t *testing.T) {
 		"negative range from":    {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": -1, "to": 2}},
 		"negative range to":      {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": 1, "to": -2}},
 		"negative pointer range": {"query": SearchQuery{Text: "two"}, "range": &SearchRange{From: -1, To: 2}},
+		"range past int":         {"query": map[string]any{"search": "two"}, "range": map[string]any{"from": 1, "to": 0x1p63}},
 	}
 	for name, args := range bad {
 		if v.RunNamed("setSearchState", args) {

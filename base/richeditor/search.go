@@ -205,7 +205,7 @@ func parseSearchArgs(a Attrs) (SearchQuery, *SearchRange, bool) {
 	case map[string]any:
 		pos := func(key string) (int, bool) {
 			f, ok := normalize(v[key]).(float64)
-			if !ok || f < 0 || f != math.Trunc(f) || f > float64(^uint(0)>>1) {
+			if !ok || f < 0 || f != math.Trunc(f) || f >= float64(math.MaxInt) {
 				return 0, false
 			}
 			return int(f), true
