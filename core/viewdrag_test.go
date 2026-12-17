@@ -179,6 +179,9 @@ func TestViewDragEscapeCancelsWithoutPreview(t *testing.T) {
 		t.Fatal("drag did not start")
 	}
 	h.tree.Dispatch(driver.Event{Kind: driver.EventBack})
+	if !h.tree.historyAgain {
+		t.Error("Back's cleanup did not run: the browser keeps the history entry it took")
+	}
 	batch := h.commit()
 	if h.tree.drag != nil || !slices.Equal(events, []string{"enter", "leave"}) {
 		t.Fatalf("drag=%v events=%v", h.tree.drag, events)
