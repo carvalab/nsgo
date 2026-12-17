@@ -5,7 +5,7 @@ import "testing"
 // TestJoinUnderlines checks NSH's line_underlines rule: neighboring runs with
 // the default position and thickness in one style share one line at the
 // lowest top and thickest thickness, while a run with an explicit offset or
-// thickness, a different style, or a gap keeps its own.
+// thickness or a different style keeps its own.
 func TestJoinUnderlines(t *testing.T) {
 	runs := []underlineRun{
 		{top: 5, thickness: 1.5, style: 0, defaultPos: true},
