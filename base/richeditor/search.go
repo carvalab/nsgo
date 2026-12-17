@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -556,8 +557,8 @@ func replaceAll() Command {
 		}
 		tr := CloseHistory(s.Tr())
 		// Later edits leave every earlier position valid, including a match split by formatting marks.
-		for i := len(st.Matches) - 1; i >= 0; i-- {
-			if !replaceSearchMatch(tr, s, st.Matches[i], st.replacement(i)) {
+		for i, v := range slices.Backward(st.Matches) {
+			if !replaceSearchMatch(tr, s, v, st.replacement(i)) {
 				return false
 			}
 		}
