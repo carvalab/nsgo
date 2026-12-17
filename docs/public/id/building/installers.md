@@ -40,11 +40,13 @@ Installer dan uninstaller meminta aplikasi yang berjalan untuk keluar, seperti s
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - Perintah berjalan setelah aplikasi keluar, juga ketika aplikasi tidak sedang berjalan dan dengan `/S`. Tangani argumennya di `main` sebelum `nsgo.Run`, lalu keluar.
 - Penghapusan tetap berlanjut bila perintah gagal; setelah 10 detik perintah dihentikan.
 - Penghapusan menghilangkan entri login yang dibuat `desktop.SetLaunchAtLogin`; memasang versi baru mempertahankannya.
+- Penghapusan menyimpan data aplikasi secara default. Untuk menghapus file tertentu atau seluruh direktori, sebutkan path relatif terhadap `%APPDATA%\<id>` di `windows.remove_on_uninstall`. Gunakan garis miring, tanpa wildcard, huruf drive, atau `..`. Uninstaller terdaftar menghapus entri ini setelah `before_uninstall`, bahkan dengan `/S`. Pemutakhiran dan uninstaller yang tertinggal di folder instalasi sebelumnya tidak menyentuhnya.
 
 ## Perintah
 

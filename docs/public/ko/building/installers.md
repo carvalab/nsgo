@@ -40,11 +40,13 @@ windows:
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - 명령은 앱이 종료된 뒤에 실행되며, 앱이 실행 중이 아니거나 `/S`일 때도 실행됩니다. `main`에서 `nsgo.Run` 전에 인수를 처리하고 종료하세요.
 - 명령이 실패해도 제거는 계속됩니다. 10초가 넘으면 명령을 끝내고 계속합니다.
 - 제거하면 `desktop.SetLaunchAtLogin`이 만든 로그인 항목이 삭제되고, 새 버전을 설치할 때는 유지됩니다.
+- 제거는 기본적으로 앱 데이터를 유지합니다. 특정 파일이나 폴더 전체를 삭제하려면 `%APPDATA%\<id>` 기준 상대 경로를 `windows.remove_on_uninstall`에 나열하세요. 슬래시(`/`)를 사용하고, 와일드카드, 드라이브 문자, `..`는 쓰지 마세요. 등록된 제거 프로그램은 `/S`일 때도 `before_uninstall` 뒤에 이 항목들을 삭제합니다. 업그레이드와 이전 설치 폴더에 남은 제거 프로그램은 이 항목들을 건드리지 않습니다.
 
 ## 명령
 

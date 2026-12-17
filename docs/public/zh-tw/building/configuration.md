@@ -127,6 +127,7 @@ build:
 # windows: { command_line: true }  # 新增 <name>.com 控制檯伴侶，把引數和標準流轉給 <name>.exe；store 構建不含
 # windows: { publisher: Example Ltd }  # Windows 可執行檔案的詳細資訊、安裝程式和解除安裝項顯示的釋出者；省略時為 windows.store.publisher_name
 # windows: { before_uninstall: [--restore] }  # 解除安裝程式在刪除應用程式之前執行 <name>.exe --restore
+# windows: { remove_on_uninstall: [cache/pages] }  # 解除安裝程式在解除安裝時刪除 %APPDATA%\<id> 下的這個子樹
 # windows: { portable: true }  # 另外單獨發佈執行檔，它在使用者放置的位置自行更新；套件裡不能有其他檔案
 # linux: { maintainer: "Jane Doe <jane@example.com>" }  # Linux 軟體包的維護者，省略時為應用名
 # linux: { categories: [Office, Dictionary] }  # 應用桌面入口的 freedesktop 選單分類，至少有一個 Office、Utility、Game 這樣的主分類，否則選單把它歸到“其他”；自定義分類以 X- 開頭

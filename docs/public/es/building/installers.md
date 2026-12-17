@@ -40,11 +40,13 @@ El instalador y el desinstalador piden a una app en ejecución que salga, como a
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - El comando se ejecuta después de que la app haya salido, también si no estaba en ejecución y con `/S`. Trata el argumento en `main` antes de `nsgo.Run` y termina.
 - La desinstalación continúa si el comando falla; a los 10 segundos lo termina.
 - Desinstalar elimina la entrada de inicio de sesión que creó `desktop.SetLaunchAtLogin`; instalar una versión nueva la conserva.
+- Desinstalar conserva los datos de la app de forma predeterminada. Para eliminar archivos específicos o directorios completos, indica rutas relativas a `%APPDATA%\<id>` en `windows.remove_on_uninstall`. Usa barras diagonales, sin comodines, letras de unidad ni `..`. El desinstalador registrado elimina estas entradas después de `before_uninstall`, incluso con `/S`. Las actualizaciones y los desinstaladores que quedan en una carpeta de instalación anterior no las tocan.
 
 ## Comandos
 

@@ -40,11 +40,13 @@ windows:
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - コマンドはアプリの終了後に走り、アプリが動いていないときや `/S` のときも走ります。引数は `main` で `nsgo.Run` の前に処理し、そのまま終了してください。
 - コマンドが失敗してもアンインストールは続きます。10 秒を超えたコマンドは終了させて続けます。
 - アンインストールは `desktop.SetLaunchAtLogin` が作ったログイン項目を削除します。新しいバージョンのインストールでは残ります。
+- アンインストールは既定でアプリのデータを残します。特定のファイルやフォルダ全体を削除するには、`%APPDATA%\<id>` からの相対パスを `windows.remove_on_uninstall` に列挙します。ワイルドカード、ドライブ文字、`..` は使えず、スラッシュは `/` を使います。登録されたアンインストーラーは、`/S` のときも含め、`before_uninstall` の後にこれらのエントリを削除します。アップグレードや、以前のインストールフォルダに残されたアンインストーラーは、これらを削除しません。
 
 ## コマンド
 

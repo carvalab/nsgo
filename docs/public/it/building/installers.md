@@ -40,11 +40,13 @@ L'installer e il disinstallatore chiedono a un'app in esecuzione di chiudersi, c
 ```yaml
 windows:
   before_uninstall: [--restore]  # the uninstaller runs <name>.exe --restore before it removes the app
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - Il comando viene eseguito dopo la chiusura dell'app, anche se non era in esecuzione e con `/S`. Gestisci l'argomento in `main` prima di `nsgo.Run`, poi esci.
 - La disinstallazione prosegue se il comando fallisce; dopo 10 secondi lo termina.
 - La disinstallazione rimuove la voce di accesso creata da `desktop.SetLaunchAtLogin`; l'installazione di una nuova versione la mantiene.
+- La disinstallazione conserva i dati dell'app per impostazione predefinita. Per eliminare file specifici o intere cartelle, elenca i percorsi relativi a `%APPDATA%\<id>` in `windows.remove_on_uninstall`. Usa barre in avanti, senza caratteri jolly, lettere di unità o `..`. Il disinstallatore registrato rimuove queste voci dopo `before_uninstall`, anche con `/S`. Gli aggiornamenti e i disinstallatori rimasti in una cartella di installazione precedente non le toccano.
 
 ## Comandi
 

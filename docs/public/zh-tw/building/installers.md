@@ -40,11 +40,13 @@ windows:
 ```yaml
 windows:
   before_uninstall: [--restore]  # 解除安裝程式在刪除應用程式之前執行 <name>.exe --restore
+  remove_on_uninstall: [cache/pages, session.json]
 ```
 
 - 命令在應用程式結束之後執行，應用程式沒在執行和使用 `/S` 時也會執行。請在 `main` 裡 `nsgo.Run` 之前處理這個參數，然後結束。
 - 命令失敗時解除安裝照常繼續；超過 10 秒會結束命令，再繼續解除安裝。
 - 解除安裝會刪除 `desktop.SetLaunchAtLogin` 寫的登入啟動項；安裝新版本時會保留。
+- 解除安裝預設保留應用程式資料。要刪除特定檔案或整個目錄，請在 `windows.remove_on_uninstall` 中列出相對於 `%APPDATA%\<id>` 的路徑。請使用正斜線，不能包含萬用字元、磁碟機代號或 `..`。已註冊的解除安裝程式會在 `before_uninstall` 之後刪除這些項目，使用 `/S` 時也會刪除。升級以及留在舊安裝目錄中的解除安裝程式不會動這些項目。
 
 ## 命令
 
