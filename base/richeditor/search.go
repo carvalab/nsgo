@@ -14,7 +14,7 @@ type SearchOptions struct {
 	MatchClass, ActiveMatchClass string
 }
 
-// SearchQuery matches literal text unless Regexp is set. In regexp mode Replace expands captures as in regexp.ExpandString.
+// SearchQuery matches literal text unless Regexp is set. Replace expands $& (the match), $1..$9 (a regular expression's groups) and $$ (a dollar sign).
 type SearchQuery struct {
 	Text, Replace                    string
 	CaseSensitive, WholeWord, Regexp bool
@@ -172,6 +172,53 @@ func unquote(text string) string {
 	return out.String()
 }
 
+// expandReplacement expands $&, $1..$9 and $$ in replace from groups, as
+// prosemirror-search's parseReplacement does, one digit for a group.
+func expandReplacement(replace string, groups []string) string {
+	var out strings.Builder
+	for i := 0; i < len(replace); {
+		if replace[i] == '$' && i+1 < len(replace) {
+			switch c := replace[i+1]; {
+			case c == '$':
+				out.WriteByte('$')
+				i += 2
+				continue
+			case c == '&':
+				if len(groups) > 0 {
+					out.WriteString(groups[0])
+				}
+				i += 2
+				continue
+			case c >= '1' && c <= '9':
+				n := int(c - '0')
+				if n < len(groups) {
+					out.WriteString(groups[n])
+					i += 2
+					continue
+				}
+			}
+		}
+		_, size := utf8.DecodeRuneInString(replace[i:])
+		if size == 0 {
+			size = 1
+		}
+		out.WriteString(replace[i : i+size])
+		i += size
+	}
+	return out.String()
+}
+
+func (c searchCapture) groups() []string {
+	groups := make([]string, 1+(len(c.indices)-2)/2)
+	groups[0] = c.text[c.indices[0]:c.indices[1]]
+	for i := 2; i < len(c.indices); i += 2 {
+		if c.indices[i] >= 0 {
+			groups[1+(i-2)/2] = c.text[c.indices[i]:c.indices[i+1]]
+		}
+	}
+	return groups
+}
+
 func wordBoundary(text string, at int) bool {
 	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) }
 	a, _ := utf8.DecodeLastRuneInString(text[:at])
@@ -206,9 +253,7 @@ func (st *SearchState) scanRun(text string, start int) {
 			continue
 		}
 		st.Matches = append(st.Matches, SearchRange{from, to})
-		if st.Query.Regexp {
-			st.captures = append(st.captures, searchCapture{run, m})
-		}
+		st.captures = append(st.captures, searchCapture{run, m})
 	}
 }
 
@@ -282,10 +327,7 @@ func replaceMatches(all bool) Command {
 			if !st.Query.Literal {
 				replacement = unquote(replacement)
 			}
-			if st.Query.Regexp {
-				c := st.captures[i]
-				replacement = string(st.re.ExpandString(nil, replacement, c.text, c.indices))
-			}
+			replacement = expandReplacement(replacement, st.captures[i].groups())
 			if replacement == "" {
 				tr.Delete(m.From, m.To)
 			} else {

@@ -168,3 +168,27 @@ func TestSearchReplacementLiteralAndUnquote(t *testing.T) {
 		t.Errorf("literal replacement = %q, want %q", got, want)
 	}
 }
+
+func TestSearchReplacementExpansion(t *testing.T) {
+	p := Search(SearchOptions{})
+	run := func(text string, q SearchQuery) string {
+		v := searchParagraphSession(t, text, p)
+		v.Dispatch(SetSearchState(v.State().Tr(), q, nil))
+		if !v.Run(ReplaceAll) {
+			t.Fatal("replaceAll did not apply")
+		}
+		return v.State().Doc.TextContent()
+	}
+	q := SearchQuery{Text: `([a-z])(\d+)`, Regexp: true, Replace: `$2-$1 [$&] $$ $9`}
+	if got, want := run("a1 b22", q), "1-a [a1] $ $9 22-b [b22] $ $9"; got != want {
+		t.Errorf("regexp expansion = %q, want %q", got, want)
+	}
+	q = SearchQuery{Text: `aa`, Replace: `<$&> $$ $1`}
+	if got, want := run("aa", q), "<aa> $ $1"; got != want {
+		t.Errorf("plain expansion = %q, want %q", got, want)
+	}
+	q = SearchQuery{Text: `(a)?(b)`, Regexp: true, Replace: `$1-$2`}
+	if got, want := run("b", q), "-b"; got != want {
+		t.Errorf("unmatched group = %q, want %q", got, want)
+	}
+}
