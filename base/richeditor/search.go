@@ -230,11 +230,29 @@ func (c searchCapture) groups() []string {
 	return groups
 }
 
-func wordBoundary(text string, at int) bool {
-	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) }
-	a, _ := utf8.DecodeLastRuneInString(text[:at])
-	b, _ := utf8.DecodeRuneInString(text[at:])
-	return !word(a) || !word(b)
+// isWholeWord says a match starts and ends at a word boundary where its ends are word characters.
+func isWholeWord(text string, start, end int) bool {
+	matched := text[start:end]
+	if matched == "" {
+		return true
+	}
+	left, right := true, true
+	if start > 0 {
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		first, _ := utf8.DecodeRuneInString(matched)
+		left = !isWord(before) || !isWord(first)
+	}
+	if end < len(text) {
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		last, _ := utf8.DecodeLastRuneInString(matched)
+		right = !isWord(after) || !isWord(last)
+	}
+	return left && right
+}
+
+// isWord matches Unicode alphanumerics and '_', as NSH's is_word does.
+func isWord(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Other_Alphabetic, r)
 }
 
 func (st *SearchState) scanRun(text string, start int) {
@@ -260,7 +278,7 @@ func (st *SearchState) scanRun(text string, start int) {
 		if scope := st.Range; scope != nil && (from < scope.From || to > scope.To) {
 			continue
 		}
-		if st.Query.WholeWord && (!wordBoundary(text, left+m[0]) || !wordBoundary(text, left+m[1])) {
+		if st.Query.WholeWord && !isWholeWord(text, left+m[0], left+m[1]) {
 			continue
 		}
 		st.Matches = append(st.Matches, SearchRange{from, to})

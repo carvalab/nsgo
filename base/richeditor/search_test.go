@@ -218,3 +218,25 @@ func TestSearchDefaultMatchClasses(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchQueryWholeWordUnicode(t *testing.T) {
+	p := Search(SearchOptions{})
+	count := func(q SearchQuery) int {
+		v := searchParagraphSession(t, "e\u0301x a٣ a a_b", p)
+		v.Dispatch(SetSearchState(v.State().Tr(), q, nil))
+		return len(SearchStateOf(v.State()).Matches)
+	}
+	for _, tc := range []struct {
+		text string
+		want int
+	}{
+		{"e", 1},
+		{"x", 1},
+		{"a", 1},
+	} {
+		q := SearchQuery{Text: tc.text, WholeWord: true}
+		if got := count(q); got != tc.want {
+			t.Errorf("whole-word %q matched %d, want %d", tc.text, got, tc.want)
+		}
+	}
+}
