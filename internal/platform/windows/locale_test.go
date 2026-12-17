@@ -21,16 +21,3 @@ func TestLocaleSettingsReadTheUsers(t *testing.T) {
 	}
 	t.Logf("%+v", s)
 }
-
-func TestWindowsDatePattern(t *testing.T) {
-	for input, want := range map[string]string{
-		"dd/MM/yy":             "dd/MM/yy",
-		"dddd, d MMMM yyyy":    "EEEE, d MMMM y",
-		"gg yyyy/MM/dd":        "G y/MM/dd",
-		"d 'day''s yyyy' MMMM": "d 'day''s yyyy' MMMM",
-	} {
-		if got := windowsDatePattern(input); got != want {
-			t.Errorf("windowsDatePattern(%q) = %q, want %q", input, got, want)
-		}
-	}
-}

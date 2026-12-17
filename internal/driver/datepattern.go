@@ -24,7 +24,7 @@ func CleanShortDatePattern(pattern string) string {
 // "M/d/yyyy", "dd.MM.yyyy") to an ICU / CLDR date pattern ("M/d/y", "dd.MM.y"):
 // d, dd, M to MMMM and ddd / dddd (the weekday: EEE / EEEE) as they are, yy
 // its last two digits and y, yyyy (or more) the year (y), g / gg the era (G),
-// text in single quotes literal (” a quote), and letters outside quotes
+// text in single quotes literal (two single quotes make one), and letters outside quotes
 // quoted, as ICU reads them as fields. "" for what CleanShortDatePattern
 // refuses.
 func WindowsShortDatePattern(picture string) string {

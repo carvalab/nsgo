@@ -2,16 +2,21 @@
 
 package linux
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPOSIXDatePattern(t *testing.T) {
 	for in, want := range map[string]string{
-		"%Y-%m-%d":   "y-MM-dd",
-		"%m/%d/%y":   "MM/dd/yy",
-		"%-d.%-m.%Y": "d.M.y",
-		"%Y年%m月%d日":  "y年MM月dd日",
-		"%d de %B":   "dd' de 'MMMM",
-		"%x":         "",
+		"%Y-%m-%d":              "y-MM-dd",
+		"%m/%d/%y":              "MM/dd/yy",
+		"%-d.%-m.%Y":            "d.M.y",
+		"%Y年%m月%d日":             "y年MM月dd日",
+		"%d de %B":              "dd' de 'MMMM",
+		"%x":                    "",
+		"\x01%Y":                "",
+		strings.Repeat("1", 64): "",
 	} {
 		if got := posixDatePattern(in); got != want {
 			t.Errorf("posixDatePattern(%q) = %q, want %q", in, got, want)

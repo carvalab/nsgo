@@ -781,7 +781,7 @@ func localeSettings() driver.LocaleSettings {
 	}
 	var buf [80]uint16
 	if r, _, _ := getLocaleInfoEx.Call(0, localeSShortDate, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); r != 0 {
-		s.ShortDatePattern = windowsDatePattern(syscall.UTF16ToString(buf[:]))
+		s.ShortDatePattern = driver.WindowsShortDatePattern(syscall.UTF16ToString(buf[:]))
 	}
 	if r, _, _ := getLocaleInfoEx.Call(0, localeSTimeFormat, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); r != 0 {
 		// The hours' letter, outside quoted text.
@@ -805,11 +805,6 @@ func localeSettings() driver.LocaleSettings {
 		s.MeasurementSystem = map[uint32]string{0: "metric", 1: "us"}[m]
 	}
 	return s
-}
-
-// Windows uses ddd and dddd for weekdays, g for the era and yyyy for a full year. Quoted text is literal in both formats.
-func windowsDatePattern(picture string) string {
-	return driver.WindowsShortDatePattern(picture)
 }
 
 // rightToLeft reports whether locale's script reads right to left.

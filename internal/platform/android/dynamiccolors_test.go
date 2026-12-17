@@ -235,11 +235,22 @@ func TestReadEnvironmentDynamicColors(t *testing.T) {
 	if env.AccentColor != env.DynamicColors.Light.Primary || env.LocaleSettings.ShortDatePattern != "" {
 		t.Fatal("incorrect accent or date pattern for an older runtime")
 	}
-	roles.str("dd.MM.y")
-	r = reader{roles.buf}
-	env = driver.Environment{Dark: true}
-	readEnvironmentAppearance(&r, &env)
-	if env.AccentColor != driver.RGB(0x203040+schemeRoles) || env.LocaleSettings.ShortDatePattern != "dd.MM.y" || len(r.buf) != 0 {
-		t.Fatalf("dark accent = %v, date = %q, remaining bytes = %d", env.AccentColor, env.LocaleSettings.ShortDatePattern, len(r.buf))
+	for _, tc := range []struct{ pattern, want string }{
+		{"dd.MM.y", "dd.MM.y"},
+		{"dd\nMM", ""},
+		{strings.Repeat("d", 64), ""},
+	} {
+		var roles writer
+		roles.byte(dynamicColorsRoles)
+		for i := range 2 * schemeRoles {
+			roles.u32(argb(driver.RGB(uint32(0x203040 + i))))
+		}
+		roles.str(tc.pattern)
+		r = reader{roles.buf}
+		env = driver.Environment{Dark: true}
+		readEnvironmentAppearance(&r, &env)
+		if env.AccentColor != driver.RGB(0x203040+schemeRoles) || env.LocaleSettings.ShortDatePattern != tc.want || len(r.buf) != 0 {
+			t.Fatalf("pattern %q: dark accent = %v, date = %q, remaining bytes = %d", tc.pattern, env.AccentColor, env.LocaleSettings.ShortDatePattern, len(r.buf))
+		}
 	}
 }

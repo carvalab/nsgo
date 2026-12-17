@@ -30,6 +30,19 @@ func TestLocaleSettingsReadTheSystems(t *testing.T) {
 	}
 }
 
+// The user's own short date format, set in Language & Region, wins over the locale's short style.
+func TestShortDatePatternReadsTheUsersDefault(t *testing.T) {
+	defaults := objc.ID(Class("NSUserDefaults")).Send(sel("standardUserDefaults"))
+	key := NSString("AppleICUDateFormatStrings")
+	const pattern = "yyyy 'q' MM 'w' dd"
+	formats := objc.ID(Class("NSDictionary")).Send(sel("dictionaryWithObject:forKey:"), NSString(pattern), NSString("1"))
+	defaults.Send(sel("setObject:forKey:"), formats, key)
+	t.Cleanup(func() { defaults.Send(sel("removeObjectForKey:"), key) })
+	if got := LocaleSettings().ShortDatePattern; got != pattern {
+		t.Errorf("ShortDatePattern = %q, want %q", got, pattern)
+	}
+}
+
 // A preferred language takes the user's region in place of its own.
 func TestLocaleTagTakesTheUsersRegion(t *testing.T) {
 	for _, c := range []struct{ lang, region, want string }{

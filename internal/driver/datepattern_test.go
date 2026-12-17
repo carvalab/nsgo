@@ -14,6 +14,7 @@ func TestWindowsDatePicturesReadAsICUPatterns(t *testing.T) {
 		{"yyyy/M/d", "y/M/d"},
 		{"d-MMM-yy", "d-MMM-yy"},
 		{"dddd, MMMM d, yyyy", "EEEE, MMMM d, y"},
+		{"dddd, d MMMM yyyy", "EEEE, d MMMM y"},
 		{"ddd d MMMMM y", "EEE d MMMM y"},
 		{"dddd ddd dd d", "EEEE EEE dd d"},
 		{"d dd ddd dddd ddddd", "d dd EEE EEEE EEEE"},
