@@ -341,3 +341,49 @@ func TestSearchReplaceNextNoWrapAndMapping(t *testing.T) {
 		t.Fatalf("second replacement: %q %v", v.Text(), searchSelected(v))
 	}
 }
+
+func TestSearchCommandsRegisteredByName(t *testing.T) {
+	p := Search(SearchOptions{})
+	v := searchParagraphSession(t, "one two one", p)
+	for _, name := range []string{
+		"setSearchState", "findNext", "findNextNoWrap", "findPrev", "findPrevNoWrap",
+		"replaceNext", "replaceNextNoWrap", "replaceCurrent", "replaceAll",
+	} {
+		if v.Command(name, nil) == nil {
+			t.Errorf("command %q is not registered", name)
+		}
+	}
+	if !v.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "two", Replace: "2"}}) {
+		t.Fatal("named setSearchState did not apply")
+	}
+	searchSelect(t, v, 1, 1)
+	if !v.RunNamed("findNext", nil) || searchSelected(v) != [2]int{5, 8} {
+		t.Fatalf("named findNext selected %v", searchSelected(v))
+	}
+	if !v.RunNamed("replaceAll", nil) || v.Text() != "one 2 one" {
+		t.Fatalf("named replaceAll: %q", v.Text())
+	}
+	if !v.RunNamed("setSearchState", Attrs{
+		"query": map[string]any{"search": "one"},
+		"range": map[string]any{"from": 0, "to": 4},
+	}) {
+		t.Fatal("named setSearchState with a map did not apply")
+	}
+	searchSelect(t, v, 1, 1)
+	if !v.RunNamed("findNext", nil) || searchSelected(v) != [2]int{1, 4} {
+		t.Fatalf("named findNext after map setSearchState selected %v", searchSelected(v))
+	}
+	r := SearchRange{From: 0, To: 4}
+	if !v.RunNamed("setSearchState", Attrs{"query": SearchQuery{Text: "one"}, "range": &r}) {
+		t.Fatal("named setSearchState with a range did not apply")
+	}
+	for name, args := range map[string]Attrs{
+		"no query":      nil,
+		"flat search":   {"search": "one"},
+		"invalid query": {"query": 1},
+	} {
+		if v.RunNamed("setSearchState", args) {
+			t.Errorf("setSearchState applied with %s", name)
+		}
+	}
+}

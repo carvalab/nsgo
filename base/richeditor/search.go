@@ -127,7 +127,64 @@ func Search(o SearchOptions) *Plugin {
 			}
 			return out
 		},
+		Commands: searchCommands(),
 	}
+}
+
+func searchCommands() map[string]CommandFactory {
+	return map[string]CommandFactory{
+		"setSearchState": func(a Attrs) Command {
+			q, r, ok := parseSearchArgs(a)
+			if !ok {
+				return func(*State, func(*Transaction)) bool { return false }
+			}
+			return func(s *State, dispatch func(*Transaction)) bool {
+				if dispatch != nil {
+					dispatch(SetSearchState(s.Tr(), q, r))
+				}
+				return true
+			}
+		},
+		"findNext":          noArgs(FindNext),
+		"findNextNoWrap":    noArgs(FindNextNoWrap),
+		"findPrev":          noArgs(FindPrev),
+		"findPrevNoWrap":    noArgs(FindPrevNoWrap),
+		"replaceNext":       noArgs(ReplaceNext),
+		"replaceNextNoWrap": noArgs(ReplaceNextNoWrap),
+		"replaceCurrent":    noArgs(ReplaceCurrent),
+		"replaceAll":        noArgs(ReplaceAll),
+	}
+}
+
+func parseSearchArgs(a Attrs) (SearchQuery, *SearchRange, bool) {
+	var q SearchQuery
+	switch v := a["query"].(type) {
+	case SearchQuery:
+		q = v
+	case map[string]any:
+		q.Text, _ = v["search"].(string)
+		q.CaseSensitive, _ = v["caseSensitive"].(bool)
+		q.Literal, _ = v["literal"].(bool)
+		q.Regexp, _ = v["regexp"].(bool)
+		q.Replace, _ = v["replace"].(string)
+		q.WholeWord, _ = v["wholeWord"].(bool)
+	default:
+		return SearchQuery{}, nil, false
+	}
+	var r *SearchRange
+	switch v := a["range"].(type) {
+	case nil:
+	case *SearchRange:
+		if v != nil {
+			c := *v
+			r = &c
+		}
+	case map[string]any:
+		r = &SearchRange{From: int(num(v["from"])), To: int(num(v["to"]))}
+	default:
+		return SearchQuery{}, nil, false
+	}
+	return q, r, true
 }
 
 func (st *SearchState) scan(doc *Node) {
