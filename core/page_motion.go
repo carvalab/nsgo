@@ -78,8 +78,7 @@ func (t *Tree) beginPageMotion(stack, last, top, page *node, closing, shader boo
 	env := t.root.Env()
 	native := env.hostUntracked() == OSIOS && top.screen.native
 	shared := s.Animation == ScreenShared && !shader
-	// A ScreenFade page cross-fades in the core where UIKit does not run
-	// the fade, as NSH's backends cross-fade it.
+	// A ScreenFade page fades in through the core where UIKit does not run the fade. Outside iOS the page underneath hides at once, so it fades in over the stack rather than cross-fading.
 	fade := s.Animation == ScreenFade && !shader && !native
 	if env.reduce.GetUntracked() || !shader && (s.Animation == ScreenNone || !native && !shared && !fade) {
 		if done != nil {
@@ -106,9 +105,7 @@ func (t *Tree) beginPageMotion(stack, last, top, page *node, closing, shader boo
 	}
 }
 
-// heroShowing reports whether n shows: laid out and not scrolled out of
-// the scroll views around it. A shared element pairs only with a source
-// that shows, so one scrolled away flies nothing.
+// heroShowing reports whether n shows: laid out and not scrolled out of the scroll views around it. A shared element pairs only with a source that shows, so one scrolled away flies nothing.
 func (t *Tree) heroShowing(n *node) bool {
 	if !n.created || n.frame.Size.Width <= 0 || n.frame.Size.Height <= 0 {
 		return false
