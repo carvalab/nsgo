@@ -98,3 +98,50 @@ func TestListKeysLoadMoreAtTheFirstRow(t *testing.T) {
 		t.Errorf("reaching the first row loaded %d times, want once", loads)
 	}
 }
+
+// The keys ask at a first row that shows before anything scrolled: a scroll there afterwards asks no second time for those rows, and leaving and coming back asks again.
+func TestListScrollAfterTheKeysAskedLoadsNoSecondTime(t *testing.T) {
+	ref, loads := new(core.Ref), 0
+	app := longList(t, ref, &loads, 0)
+	app.Press("label:row 1")
+	app.Key("up")
+	app.Scroll("id:list", 10)
+	app.Settle()
+	if loads != 1 {
+		t.Fatalf("the keys and the scroll after them loaded %d times, want once", loads)
+	}
+	ref.ScrollToIndex(50, false)
+	app.Settle()
+	ref.ScrollToIndex(2, false)
+	app.Settle()
+	if loads != 2 {
+		t.Errorf("coming back to the start loaded %d times in all, want twice", loads)
+	}
+}
+
+// A row taller than the list never shows whole, so the keys reaching it ask and the scroll that reveals it would too.
+func TestListKeysReachingATallFirstRowLoadOnce(t *testing.T) {
+	ref, loads := new(core.Ref), 0
+	name := func(i int) string { return fmt.Sprintf("row %d", i) }
+	app := startDesktop(t, func(cx *core.Scope) core.Node {
+		return base.List{TestID: "list", Ref: ref, Selection: base.NewSelection(cx, false), Count: func() int { return 100 },
+			Key: func(i int) any { return i }, RowLabel: name,
+			Row: func(_ *core.Scope, r core.ListRow) core.Node {
+				return core.Text{ContentFunc: func() string { return name(r.Index()) }}
+			},
+			OnLoadMoreAtStart: func() { loads++ },
+			Style:             core.Style{Height: core.Pt(300)}, ItemStyle: core.Style{Height: core.Pt(400)}, EstimatedSize: 400}
+	})
+	ref.ScrollToIndex(1, false)
+	app.Settle()
+	app.Press("label:row 1")
+	app.Settle()
+	if loads != 0 {
+		t.Fatalf("away from the start it loaded %d times", loads)
+	}
+	app.Key("up")
+	app.Settle()
+	if loads != 1 {
+		t.Errorf("reaching the first row loaded %d times, want once", loads)
+	}
+}
