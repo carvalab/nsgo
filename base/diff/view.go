@@ -272,6 +272,11 @@ type DiffView struct {
 	OnScroll func(core.ScrollEvent)
 	// OnHunkBoundsChange receives each change's box when one moves.
 	OnHunkBoundsChange func([]HunkBounds)
+	// OnVisibleRangeChange receives the lines in view, as
+	// Ref.VisibleRange, from the first layout on, and again when a scroll,
+	// a resize or other rows change them, for an app that decorates only
+	// those.
+	OnVisibleRangeChange func(VisibleRange)
 	// OnError receives a patch that cannot be read.
 	OnError func(error)
 }
@@ -434,6 +439,8 @@ type dv struct {
 	// the selection under, and cleared that it did.
 	rowSel             *core.Signal[[2]int]
 	onActions, cleared bool
+	// reveal is a RevealLine waiting for the first layout.
+	reveal *lineReveal
 	// hoverStop ends the hover a moment after the pointer left.
 	hoverStop   func() bool
 	annotations []Annotation
@@ -610,6 +617,8 @@ func (p DiffView) Render(cx *core.Scope) core.Node {
 		})
 	}
 	v.reportPosition()
+	v.reportVisibleRange()
+	v.followReveal()
 	if p.FitContent {
 		return core.View{
 			Class: p.Class, Style: p.Style, StyleFunc: p.StyleFunc, TestID: p.TestID, OnLayout: p.OnLayout, Tooltip: p.Tooltip,
@@ -2908,6 +2917,8 @@ type nav struct {
 // goTo scrolls row i to the top, as far as the rows go, going to change
 // hunk (-1 for none).
 func (v *dv) goTo(i, hunk int) {
+	// The last jump wins.
+	v.reveal = nil
 	rowTop := v.rowTop(i)
 	if v.p.FitContent {
 		v.nav = nil

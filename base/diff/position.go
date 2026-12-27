@@ -92,6 +92,7 @@ func (r *Ref) SetScrollOffset(y core.Points) {
 	if v == nil {
 		return
 	}
+	v.reveal = nil
 	if v.p.FitContent {
 		v.revealRow(v.rowAt(float32(max(y, 0))))
 		return
