@@ -14,7 +14,8 @@ import (
 // not run. Escape alone ends the recording, Backspace or Delete alone clears
 // the shortcut, and Tab and Shift+Tab move the focus. Keys the system or a
 // browser keeps for itself, such as Cmd+Tab or a browser's Ctrl+W, never
-// reach the app and cannot be recorded. The look is the app's: focus styles
+// reach the app and cannot be recorded, nor can a key without a name, such
+// as Android's Back and volume keys, which do what they always do. The look is the app's: focus styles
 // it while it records, data-empty: while it holds no shortcut.
 type ShortcutInput struct {
 	// Invalid is core.View.Invalid, for accessibility and aria-invalid styles.
@@ -91,8 +92,16 @@ func (s ShortcutInput) Render(cx *core.Scope) core.Node {
 			bare := !e.Modifiers.Control && !e.Modifiers.Alt && !e.Modifiers.Shift && !e.Modifiers.Platform
 			switch {
 			case e.Key == "tab" && !e.Modifiers.Control && !e.Modifiers.Alt && !e.Modifiers.Platform:
+				// It moves the focus here, so the app's bindings on Tab do not run.
+				dir := core.FocusDirNext
+				if e.Modifiers.Shift {
+					dir = core.FocusDirPrev
+				}
+				return core.MoveFocus(cx, dir, true)
+			case e.Key == "":
+				// A key without a name, such as Android's Back, volume and media keys, is the system's.
 				return false
-			case e.Key == "", e.Key == "shift", e.Key == "ctrl", e.Key == "alt", e.Key == "meta":
+			case e.Key == "shift", e.Key == "ctrl", e.Key == "alt", e.Key == "meta":
 				// The recording waits for a key.
 			case e.Repeat:
 			case e.Key == "escape" && bare:

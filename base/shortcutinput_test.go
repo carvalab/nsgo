@@ -14,7 +14,7 @@ func TestShortcutInputRecordsTheNextKey(t *testing.T) {
 	var changes, fired []string
 	var focus, blur int
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		for _, k := range []string{"ctrl+t", "f11", "escape", "enter", "space"} {
+		for _, k := range []string{"ctrl+t", "f11", "escape", "enter", "space", "tab", "shift+tab"} {
 			cx.OnKeyWith(k, core.KeyOptions{When: core.KeyAlways}, func() { fired = append(fired, k) })
 		}
 		return core.View{Children: []core.Node{
@@ -66,16 +66,21 @@ func TestShortcutInputRecordsTheNextKey(t *testing.T) {
 	press("x", "x")
 	press("delete", "")
 
-	// Tab moves the focus, as from any control.
-	changes = nil
+	// Tab moves the focus, as from any control, without running the app's binding.
+	changes, fired = nil, nil
 	app.Key("tab")
 	if !app.Find("next").Focused || blur != 1 || len(changes) != 0 {
 		t.Errorf("Tab left the focus on it, or recorded %q (blurs %d)", changes, blur)
 	}
-	app.Key("shift+tab")
-	if !app.Find("shortcut").Focused {
-		t.Error("Shift+Tab did not come back")
+	if len(fired) != 0 {
+		t.Errorf("Tab ran the app's %q", fired)
 	}
+	app.Focus("shortcut")
+	app.Key("shift+tab")
+	if !app.Find("next").Focused || len(fired) != 0 {
+		t.Errorf("Shift+Tab left the focus on it, or ran the app's %q", fired)
+	}
+	app.Focus("shortcut")
 
 	press("ctrl+t", "ctrl+t")
 	press("escape")
@@ -135,5 +140,47 @@ func TestShortcutInputControlledDisabledAndInADialog(t *testing.T) {
 	app.Key("meta+j")
 	if len(changes) != 0 || app.Find("shortcut").Focused {
 		t.Errorf("disabled, it records %q", changes)
+	}
+}
+
+// Disabled while it records, it stops once and gives the app its shortcuts back; enabled again, it waits to be focused.
+func TestShortcutInputDisabledWhileRecording(t *testing.T) {
+	var changes []string
+	var blurs, fired int
+	var off *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		off = core.NewSignal(cx, false)
+		cx.OnKeyWith("ctrl+k", core.KeyOptions{When: core.KeyAlways}, func() { fired++ })
+		return base.ShortcutInput{TestID: "shortcut", Disabled: off.Get,
+			OnChange: func(v string) { changes = append(changes, v) }, OnBlur: func() { blurs++ }}
+	}, nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+	app.Focus("shortcut")
+	off.Set(true)
+	app.Settle()
+	app.Key("ctrl+k")
+	off.Set(false)
+	app.Settle()
+	app.Key("ctrl+k")
+	if blurs != 1 || fired != 2 || len(changes) != 0 || app.Find("shortcut").Focused {
+		t.Errorf("%d blurs, the app's shortcut ran %d times, recorded %q", blurs, fired, changes)
+	}
+}
+
+// Keys without a name, as Android's Back, volume and media keys, stay the system's: the recorder does not consume them.
+func TestShortcutInputLeavesKeysWithoutANameToTheSystem(t *testing.T) {
+	var changes []string
+	var view core.View
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		view = base.ShortcutInput{OnChange: func(v string) { changes = append(changes, v) }}.Render(cx).(core.View)
+		return view
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+	if view.OnKeyDown(core.KeyEvent{}) {
+		t.Error("it took a key without a name")
+	}
+	if !view.OnKeyDown(core.KeyEvent{Key: "shift", Modifiers: core.Modifiers{Shift: true}}) {
+		t.Error("a modifier alone ran past the recording")
+	}
+	if len(changes) != 0 {
+		t.Errorf("they recorded %q", changes)
 	}
 }
