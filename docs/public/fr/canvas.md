@@ -162,6 +162,7 @@ core.Shader{
 ```
 
 - `RenderScale` dessine les images à une part des pixels de la vue par côté, de plus de 0 à 1, étirées sur la boîte : un fond doux, comme un dégradé ou des nuages, a le même aspect avec deux fois moins de pixels par côté pour un quart du travail du GPU.
+- `FrameRate` limite le nombre de fois par seconde où le `nsh.time` d'un programme WGSL avance, pour qu'un fond lent soit redessiné moins souvent : l'animation garde sa vitesse, et un changement de taille, d'uniforms ou d'images est toujours dessiné aussitôt. Il avance avec les images de l'écran, donc 24 dessine 20 fois par seconde sur un écran à 60 Hz.
 - Un canevas peut aussi ombrer : `d.DrawShader` ombre un rectangle, et `d.SetShader` ombre les images dessinées ensuite, comme les glyphes d'un atlas en champ de distance :
 
 ```go

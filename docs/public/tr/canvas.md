@@ -162,6 +162,7 @@ core.Shader{
 ```
 
 - `RenderScale` kareleri görünümün piksellerinin kenar başına bir payıyla, 0'ın üstünden 1'e kadar çizer ve kutuya gerer: gradyan ya da bulutlar gibi yumuşak bir arka plan, GPU işinin dörtte biriyle yarı piksellerde aynı görünür.
+- `FrameRate`, bir WGSL programının `nsh.time` değerinin saniyede kaç kez ilerleyeceğini sınırlar; böylece yavaş bir arka plan daha seyrek çizilir: animasyon hızını korur ve boyut, uniform veya görüntü değişiklikleri yine hemen çizilir. Zaman ekran karelerinde ilerlediği için 24 değeri 60 Hz ekranda saniyede 20 kez çizer.
 - Bir tuval de gölgelendirebilir: `d.DrawShader` bir dikdörtgeni gölgelendirir, `d.SetShader` ise ondan sonra çizilen görselleri, örneğin bir mesafe alanı atlasından glifleri gölgelendirir:
 
 ```go

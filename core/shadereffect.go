@@ -262,7 +262,7 @@ func (t *Tree) bindFx(cx *Scope, n *node, cfg fxBind) {
 		}
 		return
 	}
-	fx.clock = t.bindClock(cx, p, cfg.paused, cfg.pausedFunc)
+	fx.clock = t.bindClock(cx, p, 0, cfg.paused, cfg.pausedFunc)
 	if cfg.role.Transitions() {
 		fx.value = NewAnimatedValue(cx, 0)
 	}

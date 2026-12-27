@@ -162,6 +162,7 @@ core.Shader{
 ```
 
 - `RenderScale` menggambar frame dengan sebagian piksel tampilan per sisi, dari di atas 0 sampai 1, yang direntangkan di atas kotaknya: latar lembut, seperti gradien atau awan, terlihat sama dengan separuh piksel untuk seperempat kerja GPU.
+- `FrameRate` membatasi berapa kali per detik `nsh.time` milik program WGSL maju, sehingga latar yang bergerak lambat digambar ulang lebih jarang: animasi tetap secepat semula, dan perubahan ukuran, uniform, atau gambar tetap langsung digambar. Waktu maju pada frame layar, jadi 24 menggambar 20 kali per detik di layar 60 Hz.
 - Kanvas juga bisa memakai shader: `d.DrawShader` mewarnai persegi panjang, dan `d.SetShader` mewarnai gambar yang digambar setelahnya, seperti glyph dari atlas distance field:
 
 ```go

@@ -4,10 +4,12 @@ package nsgotest
 
 import (
 	"image"
+	"math"
 	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/internal/driver"
 	"github.com/nsgo-dev/nsgo/internal/shaderir"
 )
 
@@ -249,5 +251,89 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		if v.Shader.RenderScale != c.want {
 			t.Errorf("RenderScale %v sent %v, want %v", c.scale, v.Shader.RenderScale, c.want)
 		}
+	}
+}
+
+func TestShaderFrameRateCapsItsClock(t *testing.T) {
+	prog := core.MustCompileWGSL(`
+struct Uniforms { x: f32 };
+fn shade(uv: vec2f) -> vec4f { return vec4f(uniforms.x, fract(nsh.time), 0.0, 1.0); }
+`)
+	for _, c := range []struct {
+		name  string
+		rate  float64
+		moves int     // the frames of a second at 60 Hz that move nsh.time
+		pace  float64 // the rate platforms may slow their frame clock to
+	}{
+		{"the display's", 0, 60, 0},
+		{"10", 10, 10, 10},
+		{"30", 30, 30, 30},
+		{"between two display rates", 24, 20, 24},
+		{"above the display's", 120, 60, 120},
+		{"negative", -10, 60, 0},
+		{"not a number", math.NaN(), 60, 0},
+		{"infinite", math.Inf(1), 60, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var x *core.Signal[float64]
+			var paused *core.Signal[bool]
+			app := Start(t, func(cx *core.Scope) core.Node {
+				x, paused = core.NewSignal(cx, 0.0), core.NewSignal(cx, false)
+				return core.Shader{
+					Program:      prog,
+					FrameRate:    c.rate,
+					PausedFunc:   func() bool { return paused.Get() },
+					UniformsFunc: func() core.Uniforms { return core.Uniforms{"x": x.Get()} },
+					Style:        core.Style{Width: core.Pt(100), Height: core.Pt(100)},
+					TestID:       "shader",
+				}
+			})
+			node := app.Find("shader").Shader.Nodes[0].Node
+			clock := func() float64 {
+				v, _, _ := app.anim.Value(node)
+				return v
+			}
+			second := func() (moves int, passed float64) {
+				start := clock()
+				last := start
+				for range 60 {
+					app.Advance(driver.FrameInterval)
+					if v := clock(); v != last {
+						moves, last = moves+1, v
+					}
+				}
+				return moves, last - start
+			}
+			check := func(when string) {
+				t.Helper()
+				moves, passed := second()
+				if moves < c.moves-1 || moves > c.moves+1 {
+					t.Errorf("%s: nsh.time moved %d times in a second, want %d", when, moves, c.moves)
+				}
+				if math.Abs(passed-1) > 0.1 {
+					t.Errorf("%s: nsh.time passed %.3f s in a second", when, passed)
+				}
+			}
+			check("running")
+			if got := app.anim.FrameRate(); got != c.pace {
+				t.Errorf("animations need %v frames a second, want %v", got, c.pace)
+			}
+
+			// A uniform's change does not wait for the clock's next frame.
+			x.Set(0.5)
+			app.Settle()
+			if got := app.Find("shader").Shader.Lanes[driver.ShaderBuiltinLanes]; got != 0.5 {
+				t.Errorf("uniform x = %v before the next frame, want 0.5", got)
+			}
+
+			paused.Set(true)
+			app.Settle()
+			if moves, _ := second(); moves != 0 {
+				t.Errorf("paused: nsh.time moved %d times", moves)
+			}
+			paused.Set(false)
+			app.Settle()
+			check("resumed")
+		})
 	}
 }

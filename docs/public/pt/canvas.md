@@ -162,6 +162,7 @@ core.Shader{
 ```
 
 - `RenderScale` desenha os quadros com uma fração dos pixels da view por lado, de acima de 0 a 1, esticados sobre a caixa: um fundo suave, como um degradê ou nuvens, fica igual com metade dos pixels por um quarto do trabalho da GPU.
+- `FrameRate` limita quantas vezes por segundo o `nsh.time` de um programa WGSL avança, para que um fundo lento seja redesenhado menos vezes: a animação mantém a velocidade, e uma mudança de tamanho, uniforms ou imagens continua a ser desenhada de imediato. O tempo avança nos quadros da tela, então 24 desenha 20 vezes por segundo em uma tela de 60 Hz.
 - Um canvas também pode sombrear: `d.DrawShader` sombreia um retângulo, e `d.SetShader` sombreia as imagens desenhadas depois, como glifos de um atlas de campo de distância:
 
 ```go

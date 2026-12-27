@@ -164,6 +164,7 @@ core.Shader{
 ```
 
 - `RenderScale` draws the frames at a share of the view's pixels a side, from above 0 to 1, stretched over the box: a soft background, such as a gradient or clouds, looks the same at half the pixels for a quarter of the GPU's work.
+- `FrameRate` caps how many times a second a WGSL program's `nsh.time` moves, so a slow background redraws less often: the animation keeps its speed, and a change of size, uniforms or images still draws at once. It steps on display frames, so 24 draws 20 times a second on a 60 Hz screen.
 - A canvas can shade too: `d.DrawShader` shades a rectangle, and `d.SetShader` shades the images drawn after it, such as glyphs from a distance-field atlas:
 
 ```go

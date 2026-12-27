@@ -162,6 +162,7 @@ core.Shader{
 ```
 
 - `RenderScale` dibuja los fotogramas con una fracción de los píxeles de la vista por lado, de más de 0 a 1, estirados sobre la caja: un fondo suave, como un degradado o nubes, se ve igual con la mitad de píxeles por una cuarta parte del trabajo de la GPU.
+- `FrameRate` limita cuántas veces por segundo avanza el `nsh.time` de un programa WGSL, para que un fondo lento se redibuje menos: la animación mantiene su velocidad y un cambio de tamaño, uniforms o imágenes se sigue dibujando al momento. Avanza con los fotogramas de la pantalla, así que 24 dibuja 20 veces por segundo en una pantalla de 60 Hz.
 - Un lienzo también puede sombrear: `d.DrawShader` sombrea un rectángulo, y `d.SetShader` sombrea las imágenes dibujadas después, como glifos de un atlas de campo de distancia:
 
 ```go

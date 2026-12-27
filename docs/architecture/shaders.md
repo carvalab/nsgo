@@ -37,6 +37,7 @@ The core flattens `Uniforms` and `UniformsFunc` into lanes in declaration order 
 
 - A lane holding an `AnimatedNode` goes in `driver.Shader.Nodes`; a color node fills a color's lanes, one channel each (`driver.Channel`). The backend binds them with `Animator.BindShader`, reads them with `ShaderLanes` and draws again only when `ChangedShaders` reports a change. Android's Java animator shares its canvas bindings for numbers and color channels.
 - `nsh.time` is a node the core runs on the platform's frame clock from when the shader appears, an hour a run, held while `Paused`; only a program that reads it gets one, so only those draw every frame.
+- `Shader.FrameRate` runs that node's animation with `AtFrameRate` ([animated values](animation.md#animated-values)): the animator moves it at most that often, on display frames, so `ChangedShaders` draws again no more often for the time alone, and platforms may slow their frame clocks to the rate. A new size, uniform or image draws at once, with the time the node last had.
 - `UniformsFunc` changes cost a commit and an `ItemShader`, so a value that changes every frame belongs in a node.
 
 ## Effects and transitions
