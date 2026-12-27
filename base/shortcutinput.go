@@ -1,9 +1,6 @@
 package base
 
-import (
-	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/internal/driver"
-)
+import "github.com/nsgo-dev/nsgo/core"
 
 // ShortcutInput records a keyboard shortcut, as the row of a settings page
 // where the user presses the keys for "New Tab" does. Focused (a press,
@@ -26,6 +23,8 @@ type ShortcutInput struct {
 	DefaultValue string
 	// Placeholder shows while it holds no shortcut.
 	Placeholder string
+	// PlaceholderFunc binds a changing Placeholder.
+	PlaceholderFunc func() string
 	// Disabled keeps the focus off it and records nothing.
 	Disabled func() bool
 	// OnChange receives the shortcut the user recorded, or "" once cleared; a
@@ -109,7 +108,7 @@ func (s ShortcutInput) Render(cx *core.Scope) core.Node {
 			case (e.Key == "backspace" || e.Key == "delete") && bare:
 				record("")
 			default:
-				record(recordedStroke(e))
+				record(e.LatinShortcut())
 			}
 			return true
 		},
@@ -123,19 +122,9 @@ func (s ShortcutInput) Render(cx *core.Scope) core.Node {
 			if v := value(); v != "" {
 				return cx.KeyLabel(v)
 			}
+			if s.PlaceholderFunc != nil {
+				return s.PlaceholderFunc()
+			}
 			return s.Placeholder
 		}}}}
-}
-
-// recordedStroke writes e's key with its modifiers as the keymap matches it.
-// A key that types a letter of another script, or a digit key that types
-// none, is written as a US keyboard names it, which the keymap matches too.
-func recordedStroke(e core.KeyEvent) string {
-	name := e.Key
-	if latin := (&driver.KeyLayout{}).LatinName(e.Key, e.Code); latin != "" {
-		name = latin
-	}
-	// The literal modifiers come last, after any "mod" spelling.
-	names := driver.ShortcutNames(name, driver.Modifiers{Control: e.Modifiers.Control, Alt: e.Modifiers.Alt, Shift: e.Modifiers.Shift, Platform: e.Modifiers.Platform}, false)
-	return names[len(names)-1]
 }

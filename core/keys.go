@@ -189,6 +189,14 @@ func (e KeyEvent) Shortcut() string {
 	return driver.NormalizeKey(strings.Join(append(parts, e.Key), "+"))
 }
 
+// LatinShortcut is Shortcut, with a key that types a letter of another script, or a digit key that types none, named as a US keyboard names it, which shortcuts match too: the form to keep for a shortcut the user records.
+func (e KeyEvent) LatinShortcut() string {
+	if latin := (&driver.KeyLayout{}).LatinName(e.Key, e.Code); latin != "" {
+		e.Key = latin
+	}
+	return e.Shortcut()
+}
+
 // Keyboard shortcuts: the surface's table of bindings goes to the platform, which matches each key press on the main thread, consumes the presses that match and reports the binding each matched with EventKey, which runs it.
 
 type keyBinding struct {

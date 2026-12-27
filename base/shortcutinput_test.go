@@ -184,3 +184,18 @@ func TestShortcutInputLeavesKeysWithoutANameToTheSystem(t *testing.T) {
 		t.Errorf("they recorded %q", changes)
 	}
 }
+
+func TestShortcutInputPlaceholderFunc(t *testing.T) {
+	var words *core.Signal[string]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		words = core.NewSignal(cx, "Record shortcut")
+		return base.ShortcutInput{TestID: "shortcut", PlaceholderFunc: words.Get}
+	})
+	for _, want := range []string{"Record shortcut", "Grabar atajo"} {
+		words.Set(want)
+		app.Settle()
+		if got := app.Find("shortcut").Children[0].Text; got != want {
+			t.Errorf("shows %q, want %q", got, want)
+		}
+	}
+}

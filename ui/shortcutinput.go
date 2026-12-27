@@ -15,7 +15,9 @@ type ShortcutInput struct {
 	Value        func() string
 	DefaultValue string
 	Placeholder  string
-	Disabled     func() bool
+	// PlaceholderFunc binds a changing Placeholder.
+	PlaceholderFunc func() string
+	Disabled        func() bool
 	// OnChange receives the shortcut the user recorded, or "" once cleared.
 	OnChange func(value string)
 	// OnFocus and OnBlur say that it starts and stops recording.
@@ -31,7 +33,7 @@ type ShortcutInput struct {
 
 // Render implements core.Node.
 func (s ShortcutInput) Render(cx *core.Scope) core.Node {
-	return base.ShortcutInput{Invalid: s.Invalid, Value: s.Value, DefaultValue: s.DefaultValue, Placeholder: s.Placeholder, Disabled: s.Disabled,
+	return base.ShortcutInput{Invalid: s.Invalid, Value: s.Value, DefaultValue: s.DefaultValue, Placeholder: s.Placeholder, PlaceholderFunc: s.PlaceholderFunc, Disabled: s.Disabled,
 		OnChange: s.OnChange, OnFocus: s.OnFocus, OnBlur: s.OnBlur, Label: s.Label, LabelFunc: s.LabelFunc, Ref: s.Ref, TestID: s.TestID,
 		Style: TypeBody.Merge(core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, AlignSelf: core.AlignStart,
 			Height: core.Pt(fieldHeight(cx)), MinWidth: core.Pt(140), Padding: core.Symmetric(0, 10), CornerRadius: RadiusControl, BorderCurve: core.BorderCurveContinuous, BorderWidth: 1,
