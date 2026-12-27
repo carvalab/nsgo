@@ -473,6 +473,12 @@ type Tree struct {
 	// OnAction hears Return on a selected leaf, or a double press on any
 	// item, after the press's own events.
 	OnAction func(id string)
+	// OnItemPress hears every press of an enabled item's row, the selected
+	// one too, after the selection and expansion it makes and before a
+	// double press's OnAction: an app opening files on a single press does
+	// so where press.Clicks < 2. The keys never report it, nor does a press
+	// the row's content takes.
+	OnItemPress func(id string, press core.PressEvent)
 	// Ref's Focus and RevealItem are the tree's.
 	Ref       *TreeRef
 	Class     string
@@ -768,9 +774,13 @@ func (t Tree) Render(cx *core.Scope) core.Node {
 		if core.Untracked(cx, func() bool { return is(t.Disabled) }) || !untrackedFlat().enabled(n) {
 			return
 		}
+		id := untrackedFlat().nodes[n].id
 		selectNode(n, false)
 		setOpen(n, !isOpen(n))
 		takeKeys()
+		if t.OnItemPress != nil {
+			t.OnItemPress(id, e)
+		}
 		if e.Clicks == 2 {
 			act(n)
 		}
