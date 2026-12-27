@@ -1,0 +1,48 @@
+name: diag
+on:
+  push:
+    branches: [diag/ci-causes]
+permissions:
+  contents: read
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          downloads: 'true'
+      - run: |
+          sw_vers
+          go build -o "$RUNNER_TEMP/nsgo" ./cmd/nsgo
+          echo "NSGO=$RUNNER_TEMP/nsgo" >> "$GITHUB_ENV"
+      - name: Where the silence comes from (diagnostic test)
+        run: '"$NSGO" test -ldflags ''-s=false -w=false'' -run ''^TestDiagMP3Silence$'' ./internal/platform/apple -- -count=1 -v || true'
+      - name: The two failing tests on main
+        run: '"$NSGO" test -ldflags ''-s=false -w=false'' -run ''^(TestMP3StreamsPlayWithoutTheirEncodersDelay|TestOneLineMatchesTheFramesetter)$'' ./internal/platform/apple -- -count=1 || true'
+      - name: The whole package on main, as CI runs it
+        run: 'GOTRACEBACK=crash "$NSGO" test -ldflags ''-s=false -w=false'' ./internal/platform/apple -- -count=1 > whole.log 2>&1 || true; grep -E "✗|passed,|silence" whole.log || true'
+      - name: The framesetter test with 6555
+        run: |
+          git apply diag/6555.patch
+          "$NSGO" test -ldflags '-s=false -w=false' -run '^TestOneLineMatchesTheFramesetter$' ./internal/platform/apple -- -count=1 || true
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          downloads: 'true'
+      - shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/nsgo.exe" ./cmd/nsgo
+          "$RUNNER_TEMP/nsgo.exe" test -target windows ./internal/testhost/testdata/websource || true
+          echo "=== with 6549"
+          git apply diag/6549.patch
+          "$RUNNER_TEMP/nsgo.exe" test -target windows ./internal/testhost/testdata/websource || true

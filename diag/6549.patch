@@ -1,0 +1,141 @@
+diff --git a/changelog.d/windows-hidden-web-view-size.md b/changelog.d/windows-hidden-web-view-size.md
+new file mode 100644
+index 0000000000..8c79ebbf18
+--- /dev/null
++++ b/changelog.d/windows-hidden-web-view-size.md
+@@ -0,0 +1,3 @@
++### Fixed
++
++- Lay out a page that loads in a hidden `WebView` at the view's size on Windows. (#6548)
+diff --git a/internal/platform/windows/paint.go b/internal/platform/windows/paint.go
+index 29d2e7caf1..001e0feaea 100644
+--- a/internal/platform/windows/paint.go
++++ b/internal/platform/windows/paint.go
+@@ -736,6 +736,11 @@ func (w *window) composedPlaced(drawn []composed, layers []int) {
+ 			wv.composeAt(nil)
+ 		}
+ 	}
++	for wv := range w.webs {
++		if !slices.Contains(w.composed, wv) {
++			wv.fitUndrawn()
++		}
++	}
+ 	visuals := make([]*comObject, 0, len(drawn))
+ 	for _, c := range drawn {
+ 		if c.web != nil {
+diff --git a/internal/platform/windows/web.go b/internal/platform/windows/web.go
+index 30d41fea7b..2e7a4cec8d 100644
+--- a/internal/platform/windows/web.go
++++ b/internal/platform/windows/web.go
+@@ -52,6 +52,7 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"maps"
++	"math"
+ 	"net/url"
+ 	"os"
+ 	"path/filepath"
+@@ -132,7 +133,7 @@ type webView struct {
+ 	html, base            string           // the HTML served at its base URL
+ 	serving               bool
+ 	at                    *placement // where the last frame put it
+-	bounds                rect       // the controller's, when shown
++	bounds                rect       // the controller's
+ 	shown                 bool
+ 	raster                float32
+ 	cursor                uintptr // the page's HCURSOR
+@@ -1743,15 +1744,10 @@ func (wv *webView) place() {
+ 	}
+ 	if shown != wv.shown || shown && b != wv.bounds {
+ 		before := wv.shown
+-		wv.shown, wv.bounds = shown, b
++		wv.shown = shown
+ 		if shown {
+-			if scale := float32(wv.w.scale); wv.raster != scale {
+-				if c3 := wv.controller.query(&iidController3); c3 != nil {
+-					c3.callDouble(controllerPutRasterizationScale, float64(scale))
+-					c3.release()
+-				}
+-				wv.raster = scale
+-			}
++			wv.bounds = b
++			wv.rasterize()
+ 			wv.controller.callRect(controllerPutBounds, b)
+ 			if !before {
+ 				wv.controller.call(controllerPutIsVisible, 1)
+@@ -1763,10 +1759,42 @@ func (wv *webView) place() {
+ 			wv.controller.call(controllerPutIsVisible, 0)
+ 		}
+ 	}
+-	if !shown && wv.focused {
+-		// A hidden page keeps no keyboard focus.
+-		wv.focusWindow()
++	if !shown {
++		wv.fitUndrawn()
++		if wv.focused {
++			// A hidden page keeps no keyboard focus.
++			wv.focusWindow()
++		}
++	}
++}
++
++// rasterize gives the controller the window's scale.
++func (wv *webView) rasterize() {
++	scale := float32(wv.w.scale)
++	if wv.raster == scale {
++		return
++	}
++	if c3 := wv.controller.query(&iidController3); c3 != nil {
++		c3.callDouble(controllerPutRasterizationScale, float64(scale))
++		c3.release()
++	}
++	wv.raster = scale
++}
++
++// fitUndrawn gives a page that no frame draws the size of its view, which it otherwise only gets where a frame puts it: a page that loads while hidden would be laid out for the size WebView2 starts with.
++func (wv *webView) fitUndrawn() {
++	if wv.controller == nil || wv.at != nil {
++		return
++	}
++	size := wv.v.frame.Size
++	width, height := int32(math.Round(float64(size.Width)*float64(wv.w.scale))), int32(math.Round(float64(size.Height)*float64(wv.w.scale)))
++	b := rect{wv.bounds.Left, wv.bounds.Top, wv.bounds.Left + width, wv.bounds.Top + height}
++	if width <= 0 || height <= 0 || b == wv.bounds {
++		return
+ 	}
++	wv.bounds = b
++	wv.rasterize()
++	wv.controller.callRect(controllerPutBounds, b)
+ }
+ 
+ // moved tells WebView2 the window moved, which it places pop-ups by.
+diff --git a/internal/testhost/testdata/websource/hidden_test.go b/internal/testhost/testdata/websource/hidden_test.go
+index e782f17c7a..5b5b6dd229 100644
+--- a/internal/testhost/testdata/websource/hidden_test.go
++++ b/internal/testhost/testdata/websource/hidden_test.go
+@@ -112,12 +112,19 @@ func TestWebViewLoadsInAHiddenLayer(t *testing.T) {
+ 			err  error
+ 		}
+ 		answers := make(chan answer, 1)
+-		a.Post(func() {
+-			ref.Evaluate(`[document.title, innerWidth, innerHeight]`, func(json string, err error) { answers <- answer{json, err} })
+-		})
+-		a.WaitUntil(10*time.Second, func() bool { return len(answers) > 0 })
+-		if got := <-answers; got.err != nil || got.json != `["`+title+`",240,140]` {
+-			t.Fatalf("the hidden page %s answered %s, %v", title, got.json, got.err)
++		// The size reaches the page on another way than its content, so the page can answer before it has it.
++		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
++			a.Post(func() {
++				ref.Evaluate(`[document.title, innerWidth, innerHeight]`, func(json string, err error) { answers <- answer{json, err} })
++			})
++			a.WaitUntil(10*time.Second, func() bool { return len(answers) > 0 })
++			got := <-answers
++			if got.err == nil && got.json == `["`+title+`",240,140]` {
++				break
++			}
++			if got.err != nil || time.Now().After(deadline) {
++				t.Fatalf("the hidden page %s answered %s, %v", title, got.json, got.err)
++			}
+ 		}
+ 	}
+ 	// red reports whether the middle of the page is on screen in its color, over the window's blue.
