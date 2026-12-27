@@ -53,7 +53,7 @@ ui.List{
 
 ## Loading and scrolling
 
-`OnLoadMore` runs near the end. `OnRefresh` and `Refreshing` add pull to refresh. `Ref` scrolls with `ScrollToIndex` and `ScrollToEnd`. More in [Lists and scrolling](../lists.md).
+`OnLoadMore` runs near the end. `OnLoadMoreAtStart` runs near the start, for the rows before the first, once the user or a scroll moved the list, or as the keys reach a first row already in view; `LoadMoreAtStartThreshold` says how near, in viewports. Give `Key` with it, so the rows in view stay put as earlier ones arrive. `OnRefresh` and `Refreshing` add pull to refresh. `Ref` scrolls with `ScrollToIndex` and `ScrollToEnd`. More in [Lists and scrolling](../lists.md).
 
 ## Two-line rows
 

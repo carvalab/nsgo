@@ -433,9 +433,10 @@ func (s *listState) spliceKept(at, removed, inserted int, kept keptIndex) {
 	// where it is in the viewport. Lists that are no chat, resting at
 	// their start (naturalOffset at -startInset, within pinSlack), skip
 	// splice anchoring so top reorders or prepends show instead of drifting
-	// downward. A chat at its start (item 0 in view at the bottom) keeps its
-	// distance from the end instead, so what arrives there shows. In its
-	// parent's viewport, only while the list's start is scrolled past.
+	// downward, unless they load earlier rows (anchorsHere). A chat at its
+	// start (item 0 in view at the bottom) keeps its distance from the end
+	// instead, so what arrives there shows. In its parent's viewport, only
+	// while the list's start is scrolled past.
 	oldCount := s.count
 	newIndex := func(i int) (int, bool) {
 		if i < 0 || i >= oldCount {
@@ -462,7 +463,7 @@ func (s *listState) spliceKept(at, removed, inserted int, kept keptIndex) {
 		return to, true
 	}
 	anchor, moved, fromTop, anchored := 0, 0, Points(0), false
-	if !replaced && s.keepsVisibleRows() && s.count > 0 && s.viewport > 0 && (!s.parent || s.naturalOffset() > 0) && (s.chat() || s.naturalOffset()+s.startInset() > pinSlack) {
+	if !replaced && s.keepsVisibleRows() && s.count > 0 && s.viewport > 0 && (!s.parent || s.naturalOffset() > 0) && s.anchorsHere() {
 		top := s.naturalOffset()
 		bottom := top + s.viewport
 		row := s.rows.find(max(top-s.blocks().body, 0))
@@ -516,6 +517,14 @@ func (s *listState) spliceKept(at, removed, inserted int, kept keptIndex) {
 			s.spliceAnchor += d
 		}
 	}
+}
+
+// anchorsHere reports whether a change to the rows may keep the visible
+// ones in place where the list is scrolled: not for a list resting at its
+// start, unless it is a chat or loads what comes before its rows, which
+// would otherwise show there as they arrive and have it ask for more.
+func (s *listState) anchorsHere() bool {
+	return s.chat() || s.loadsAtStart || s.naturalOffset()+s.startInset() > pinSlack
 }
 
 // keepsVisibleRows reports whether changes before the viewport keep the

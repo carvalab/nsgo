@@ -61,6 +61,26 @@ func TestListSelects(t *testing.T) {
 	})
 }
 
+// TestListLoadsMoreAtTheStart forwards base.List's OnLoadMoreAtStart and its threshold.
+func TestListLoadsMoreAtTheStart(t *testing.T) {
+	rows := fruits(100)
+	ref, loads := new(core.Ref), 0
+	app, _ := start(t, core.Environment{Idiom: core.IdiomDesktop}, func(*core.Scope) core.Node {
+		return List{Ref: ref, Count: func() int { return len(rows) }, Key: func(i int) any { return rows[i] },
+			Row: func(_ *core.Scope, r core.ListRow) core.Node {
+				return core.Text{ContentFunc: func() string { return rows[r.Index()] }}
+			}, OnLoadMoreAtStart: func() { loads++ }, LoadMoreAtStartThreshold: 3, Style: core.Style{Height: core.Pt(300)}, EstimatedSize: 30}
+	})
+	ref.ScrollToIndex(50, false)
+	app.Settle()
+	// Some two viewports and a half from the start, within 3.
+	ref.ScrollToIndex(25, false)
+	app.Settle()
+	if loads != 1 {
+		t.Errorf("scrolling near the start loaded %d times, want once", loads)
+	}
+}
+
 // TestListMultiple extends a multiple selection with Shift, chooses every
 // row with Mod+A, and moves through a grid's lines.
 func TestListMultiple(t *testing.T) {

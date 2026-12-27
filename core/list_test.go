@@ -855,3 +855,35 @@ func TestKeyedListReorderDoesNotDriftOrChasePromotedAnchor(t *testing.T) {
 		}
 	})
 }
+
+// A page of earlier rows that arrives once the list is at its start, as from a network, keeps the rows in view in place, as NSH's splice does: shown at the top instead, it would leave the list there to ask for the next, and the next. A window that drops as many rows at the end goes another way past 4,096 rows.
+func TestListLoadingAtItsStartKeepsTheVisibleRowsAtIt(t *testing.T) {
+	for _, c := range []struct{ count, dropped int }{{100, 0}, {100, 20}, {5000, 20}} {
+		count := c.count
+		var ids *core.Signal[[]int]
+		ref, loads := new(core.Ref), 0
+		a := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+			ids = core.NewSignalFunc(cx, makeIDs(count, 1000), nil)
+			return core.List{TestID: "list", Ref: ref, Style: core.Style{Height: core.Pt(200)},
+				Count: func() int { return len(ids.Get()) }, Key: func(i int) any { return ids.Get()[i] },
+				EstimatedSize: 50, OnLoadMoreAtStart: func() { loads++ },
+				Row: func(_ *core.Scope, r core.ListRow) core.Node {
+					return core.Text{ContentFunc: func() string { return rowText(ids.Get()[r.Index()]) }, Style: core.Style{Height: core.Pt(50)}}
+				}}
+		})
+		ref.ScrollToIndex(50, false)
+		a.Settle()
+		ref.ScrollToIndex(0, false)
+		a.Settle()
+		list := a.Find("id:list")
+		ids.Set(append(makeIDs(20, 0), ids.Get()[:count-c.dropped]...))
+		a.Settle()
+		a.Settle()
+		if got := onScreen(t, a, list, 1000); got != 0 {
+			t.Errorf("%+v: the first row in view moved to %v on screen as earlier ones arrived", c, got)
+		}
+		if loads != 1 {
+			t.Errorf("%+v: one approach asked %d times", c, loads)
+		}
+	}
+}

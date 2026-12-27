@@ -394,7 +394,7 @@ func (s *listState) reorderIndexed(d *indexedDiff) {
 	// NSH's reorder_anchor. Lists that are no chat, resting at their start, skip
 	// reorder anchoring so top reorders show instead of drifting downward.
 	anchor, moved, fromTop, anchored := 0, 0, Points(0), false
-	if s.keepsVisibleRows() && s.count > 0 && s.viewport > 0 && (!s.parent || s.naturalOffset() > 0) && (s.chat() || s.naturalOffset()+s.startInset() > pinSlack) {
+	if s.keepsVisibleRows() && s.count > 0 && s.viewport > 0 && (!s.parent || s.naturalOffset() > 0) && s.anchorsHere() {
 		top := s.naturalOffset()
 		bottom := top + s.viewport
 		row := s.rows.find(max(top-s.blocks().body, 0))

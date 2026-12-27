@@ -38,6 +38,9 @@ type List struct {
 	// OnRefresh and Refreshing add pull to refresh, as core.Scroll's do.
 	OnRefresh  func()
 	Refreshing func() bool
+	// OnLoadMoreAtStart and LoadMoreAtStartThreshold are base.List's.
+	OnLoadMoreAtStart        func()
+	LoadMoreAtStartThreshold float32
 	// Label names the list for assistive technology.
 	Label     string
 	LabelFunc func() string
@@ -88,7 +91,7 @@ func (l List) Render(cx *core.Scope) core.Node {
 	label, labelFunc := textPair(l.Label, l.LabelFunc)
 	return base.List{Count: l.Count, Key: l.Key, Row: l.Row, Selection: l.Selection, OnSelectionChange: l.OnSelectionChange, OnActivate: l.OnActivate, TapSelects: l.TapSelects,
 		RowLabel: l.RowLabel, Columns: l.Columns, EstimatedSize: size, Gap: l.Gap, Header: l.Header, Footer: l.Footer, Empty: l.Empty,
-		OnLoadMore: l.OnLoadMore, OnRefresh: l.OnRefresh, Refreshing: l.Refreshing, Label: label, LabelFunc: labelFunc, Ref: l.Ref, TestID: l.TestID,
+		OnLoadMore: l.OnLoadMore, OnRefresh: l.OnRefresh, Refreshing: l.Refreshing, OnLoadMoreAtStart: l.OnLoadMoreAtStart, LoadMoreAtStartThreshold: l.LoadMoreAtStartThreshold, Label: label, LabelFunc: labelFunc, Ref: l.Ref, TestID: l.TestID,
 		Style:         mergeStyle(listBaseStyle, l.Style),
 		ListStyle:     mergeStyle(listPaddingStyle, l.ListStyle),
 		ListStyleFunc: l.ListStyleFunc,

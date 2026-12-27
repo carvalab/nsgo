@@ -58,6 +58,12 @@ type List struct {
 	// OnRefresh and Refreshing are core.Scroll's: pulling the rows down past their top calls OnRefresh, and the platform's spinner shows while Refreshing returns true.
 	OnRefresh  func()
 	Refreshing func() bool
+	// OnLoadMoreAtStart and LoadMoreAtStartThreshold are core.List's, for
+	// the rows before the first; the keys reaching the first row ask too
+	// while it already shows, as no scroll would. Give Key, so the rows in
+	// view stay as earlier ones arrive.
+	OnLoadMoreAtStart        func()
+	LoadMoreAtStartThreshold float32
 	// Label names the list for assistive technology.
 	Label     string
 	LabelFunc func() string
@@ -91,8 +97,9 @@ type listKeys struct {
 	animate     bool
 	// announce has the screen reader's focus follow the cursor to row i.
 	announce func(i int)
-	// loadAt is the count the keys last ran OnLoadMore for, -1 for none.
-	loadAt int
+	// loadAt is the count the keys last ran OnLoadMore for, -1 for none,
+	// and loadAtStart the one OnLoadMoreAtStart last ran for.
+	loadAt, loadAtStart int
 }
 
 // key returns row i's key.
@@ -167,6 +174,11 @@ func (k *listKeys) moveTo(i int, extend bool) {
 	if i == n-1 && k.list.OnLoadMore != nil && k.loadAt != n {
 		k.loadAt = n
 		k.list.OnLoadMore()
+	}
+	// A first row not yet wholly shown is scrolled to, where core.List asks.
+	if i == 0 && k.first <= 0 && k.list.OnLoadMoreAtStart != nil && k.loadAtStart != n {
+		k.loadAtStart = n
+		k.list.OnLoadMoreAtStart()
 	}
 }
 
@@ -384,7 +396,7 @@ func (l List) Render(cx *core.Scope) core.Node {
 	}
 	// spoken is the row the screen reader's focus goes to, -1 for none.
 	spoken := core.NewSignal(cx, -1)
-	k := &listKeys{list: &l, columns: columns, at: -1, anchorAt: -1, first: -1, last: -1, loadAt: -1, ref: ref, animate: !core.Untracked(cx, env.ReduceMotion),
+	k := &listKeys{list: &l, columns: columns, at: -1, anchorAt: -1, first: -1, last: -1, loadAt: -1, loadAtStart: -1, ref: ref, animate: !core.Untracked(cx, env.ReduceMotion),
 		announce: func(i int) {
 			if core.Untracked(cx, env.ScreenReader) {
 				spoken.Set(i)
@@ -454,7 +466,14 @@ func (l List) Render(cx *core.Scope) core.Node {
 				k.last = max(k.last, tok.Index)
 			}
 		},
-		Class: l.ListClass, Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}.Merge(l.ListStyle), StyleFunc: l.ListStyleFunc}
+		LoadMoreAtStartThreshold: l.LoadMoreAtStartThreshold,
+		Class:                    l.ListClass, Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}.Merge(l.ListStyle), StyleFunc: l.ListStyleFunc}
+	if l.OnLoadMoreAtStart != nil {
+		list.OnLoadMoreAtStart = func() {
+			k.loadAtStart = l.Count()
+			l.OnLoadMoreAtStart()
+		}
+	}
 	outer := core.View{Class: l.Class, TestID: l.TestID, Label: l.Label, LabelFunc: l.LabelFunc, Style: core.Style{MinHeight: core.Pt(0)}.Merge(l.Style),
 		StyleFunc: l.StyleFunc, Invalid: l.Invalid, Children: []core.Node{list}}
 	if !selectable {
