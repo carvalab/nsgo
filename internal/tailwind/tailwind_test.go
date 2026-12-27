@@ -24,6 +24,7 @@ func TestUnknownClasses(t *testing.T) {
 		"aspect-video object-cover object-top overflow-hidden overflow-y-auto whitespace-nowrap truncate",
 		"bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 bg-linear-to-b bg-radial",
 		"space-y-4 !p-4 p-4!",
+		"pointer-events-none pointer-events-auto dark:pointer-events-box-none",
 	}
 	for _, s := range valid {
 		if got := UnknownClasses(s); len(got) != 0 {

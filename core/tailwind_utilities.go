@@ -77,6 +77,10 @@ func (t *tailwindTheme) keyword(u string) (classDecl, bool) {
 		return declPointerEventsNone, true
 	case "pointer-events-auto":
 		return declPointerEventsAuto, true
+	case "pointer-events-box-none":
+		// NSH's class, not Tailwind's: the view lets the pointer through to
+		// what is under it, and the views inside it take it.
+		return declPointerEventsBox, true
 	case "space-x-reverse":
 		return declSpaceXReverse, true
 	case "space-y-reverse":
@@ -181,6 +185,7 @@ var (
 	declLineClampNone     classDecl = func(s *Style, _ *classProps, _ *classEnv) { s.NumberOfLines = NoLineLimit }
 	declPointerEventsNone classDecl = func(s *Style, _ *classProps, _ *classEnv) { s.PointerEvents = PointerEventsNone }
 	declPointerEventsAuto classDecl = func(s *Style, _ *classProps, _ *classEnv) { s.PointerEvents = PointerEventsOn }
+	declPointerEventsBox  classDecl = func(s *Style, _ *classProps, _ *classEnv) { s.PointerEvents = PointerEventsBoxNone }
 	declSpaceXReverse     classDecl = func(_ *Style, p *classProps, _ *classEnv) { p.reverseX = true }
 	declSpaceYReverse     classDecl = func(_ *Style, p *classProps, _ *classEnv) { p.reverseY = true }
 	declTransitionNone    classDecl = func(s *Style, _ *classProps, _ *classEnv) { s.Transition = Transition{} }

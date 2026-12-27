@@ -75,6 +75,45 @@ func TestRefHitTestRespectsPointerEventsAndModalBoundaries(t *testing.T) {
 	}
 }
 
+func TestPointerEventsBoxNoneClassLetsPressesThrough(t *testing.T) {
+	below, layer, button, inBlocked := new(Ref), new(Ref), new(Ref), new(Ref)
+	h := newHost(t, Size{Width: 300, Height: 200}, func(cx *Scope) Node {
+		fill := Style{Position: Absolute, Left: Pt(0), Top: Pt(0), Width: Pt(200), Height: Pt(100)}
+		small := Style{Width: Pt(50), Height: Pt(50)}
+		return View{Children: []Node{
+			View{Ref: below, Style: fill},
+			View{Ref: layer, TestID: "layer", Class: "pointer-events-box-none", Style: fill, Children: []Node{
+				View{Ref: button, TestID: "button", Style: small},
+			}},
+			View{TestID: "blocked", Class: "pointer-events-none", Style: Style{Position: Absolute, Left: Pt(0), Top: Pt(100), Width: Pt(200)}, Children: []Node{
+				View{TestID: "reopened", Class: "pointer-events-box-none", Children: []Node{
+					View{Ref: inBlocked, TestID: "in", Style: small},
+				}},
+			}},
+		}}
+	})
+	h.commit()
+	if _, ok := layer.HitTest(Point{X: 120, Y: 20}); ok {
+		t.Fatal("the box-none layer took the pointer")
+	}
+	if _, ok := below.HitTest(Point{X: 120, Y: 20}); !ok {
+		t.Fatal("the box-none layer blocked the view under it")
+	}
+	if _, ok := button.HitTest(Point{X: 20, Y: 20}); !ok {
+		t.Fatal("a view inside the box-none layer got no hit")
+	}
+	if _, ok := inBlocked.HitTest(Point{X: 20, Y: 120}); !ok {
+		t.Fatal("box-none did not reopen a pointer-events-none ancestor to its children")
+	}
+	// The box value is the view's alone, and opens a none ancestor to box-none.
+	for id, want := range map[string]PointerEvents{"layer": PointerEventsBoxNone, "button": PointerEventsAuto,
+		"blocked": PointerEventsBoxNone, "reopened": PointerEventsBoxNone, "in": PointerEventsAuto} {
+		if got := h.find(id).props.PointerEvents; got != want {
+			t.Errorf("%s mounts %d, want %d", id, got, want)
+		}
+	}
+}
+
 func TestRefHitTestTracksScrollAndRejectsOtherSurfacesAndDeadRefs(t *testing.T) {
 	scroll, outer, inner, foreign := new(Ref), new(Ref), new(Ref), new(Ref)
 	var visible *Signal[bool]

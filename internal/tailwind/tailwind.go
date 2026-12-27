@@ -607,7 +607,7 @@ func init() {
 	keywordSet = map[string]bool{
 		"flex": true, "inline-flex": true, "text-left": true, "text-right": true,
 		"inset-ring": true, "truncate": true, "text-ellipsis": true, "text-clip": true,
-		"line-clamp-none": true, "pointer-events-none": true, "pointer-events-auto": true,
+		"line-clamp-none": true, "pointer-events-none": true, "pointer-events-auto": true, "pointer-events-box-none": true,
 		"space-x-reverse": true, "space-y-reverse": true,
 		"transition": true, "transition-all": true, "transition-colors": true,
 		"transition-opacity": true, "transition-shadow": true, "transition-transform": true,
