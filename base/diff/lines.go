@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"math"
 	"slices"
 	"sort"
 
@@ -28,11 +29,22 @@ type lineReveal struct {
 	opts RevealOptions
 }
 
+// lineAim is the line RevealLine went to, which the view keeps where it put
+// it (dv.reaim).
+type lineAim struct {
+	side     Side
+	at       int     // the line in its side's text
+	above    float32 // from the view's top down to the line's
+	animated bool
+}
+
 // RevealLine scrolls line l into view, showing it first: unchanged lines
 // collapsed around it expand from their separator's nearer end until it
 // shows with its context past it, and a collapsed file expands, which
 // OnFileToggle reports. A line the diff does not have does nothing. Before
-// the view is laid out it waits, and then scrolls at once.
+// the view is laid out it waits, and then scrolls at once. The view keeps
+// the line where it put it as annotations above take their heights, until
+// the user scrolls or goes elsewhere; a fitted view does not.
 func (r *Ref) RevealLine(l Line, opts RevealOptions) {
 	v := r.v
 	if v == nil {
@@ -77,18 +89,18 @@ func (v *dv) revealLine(l Line, opts RevealOptions) {
 	if at < 0 {
 		return
 	}
-	v.showLine(l.Side, at)
+	expanded := v.showLine(l.Side, at)
 	row := v.rowOfLine(l.Side, at)
 	if row < 0 {
 		return
 	}
-	v.nav = nil
 	if opts.Vertical == core.ScrollAlignDefault {
 		opts.Vertical = core.ScrollAlignNearest
 	}
 	// The line's own annotations are under it, and left out.
 	top, height := v.rowTop(row), v.linesHeight(row)
 	if v.p.FitContent {
+		v.nav = nil
 		box := core.Bounds{Origin: core.Point{Y: core.Points(top)}, Size: core.Size{Width: 1, Height: core.Points(height)}}
 		v.vs.RevealBox(box, core.RevealOptions{Vertical: opts.Vertical, Animated: opts.Animated})
 		v.scrollY.Set(core.Points(top))
@@ -96,35 +108,74 @@ func (v *dv) revealLine(l Line, opts RevealOptions) {
 	}
 	view := float32(v.viewport.GetUntracked().Height)
 	y := float32(v.scrollY.GetUntracked())
-	to := top
+	// above is from the view's top down to the line's, where the reveal puts it.
+	var above float32
 	switch opts.Vertical {
 	case core.ScrollAlignCenter:
-		to = top + height/2 - view/2
+		above = (view - height) / 2
 	case core.ScrollAlignEnd:
-		to = top + height - view
+		above = view - height
 	case core.ScrollAlignNearest:
 		switch {
-		case top >= y && top+height <= y+view:
+		case top >= y && top+height <= y+view, top <= y && top+height >= y+view:
+			// It shows, or covers the view. Lines expanded for it may yet
+			// bring annotations that would push it away.
+			if expanded {
+				v.nav = &nav{hunk: -1, line: &lineAim{side: l.Side, at: at, above: top - y}, y: y, reached: true}
+			}
 			return
 		case top > y && height <= view:
-			to = top + height - view
+			above = view - height
 		}
 	}
-	to = max(min(to, v.height()-view), 0)
-	v.vs.ScrollTo(core.Point{Y: core.Points(to)}, opts.Animated)
+	to := v.offsetWithin(top - above)
+	v.nav = &nav{hunk: -1, line: &lineAim{side: l.Side, at: at, above: above, animated: opts.Animated}, y: to, reached: math.Abs(float64(y-to)) < 1}
+	v.scrollAim(to, opts.Animated)
+}
+
+// offsetWithin is y within the offsets the view scrolls to.
+func (v *dv) offsetWithin(y float32) float32 {
+	return max(min(y, v.height()-float32(v.viewport.GetUntracked().Height)), 0)
+}
+
+func (v *dv) scrollAim(y float32, animated bool) {
+	v.vs.ScrollTo(core.Point{Y: core.Points(y)}, animated)
 	// An animated scroll reports where it is as it goes.
-	if !opts.Animated {
-		v.scrollY.Set(core.Points(to))
+	if !animated {
+		v.scrollY.Set(core.Points(y))
 	}
 }
 
-// showLine shows line at of side: its file, collapsed, expands, and so do
+// reaim keeps the line RevealLine went to where it put it, as annotations
+// above it take their heights.
+func (v *dv) reaim() {
+	n := v.nav
+	if n == nil || n.line == nil {
+		return
+	}
+	row := v.rowOfLine(n.line.side, n.line.at)
+	if row < 0 {
+		// The line is collapsed again.
+		v.nav = nil
+		return
+	}
+	y := v.offsetWithin(v.rowTop(row) - n.line.above)
+	if math.Abs(float64(y-n.y)) < 0.5 {
+		return
+	}
+	// An animation on its way goes to the line's new place as one.
+	animated := n.line.animated && !n.reached
+	n.y, n.reached = y, false
+	v.scrollAim(y, animated)
+}
+
+// showLine shows line at of side, and reports whether lines had to expand: its file, collapsed, expands, and so do
 // the unchanged lines it is among, from their separator's nearer end until
 // it shows with its context past it, the first separator's only upward and
 // the last's only downward, as they expand when pressed.
-func (v *dv) showLine(side Side, at int) {
+func (v *dv) showLine(side Side, at int) (expanded bool) {
 	if v.rowOfLine(side, at) >= 0 {
-		return
+		return false
 	}
 	for _, s := range v.segs {
 		start, n := s.newAt, s.newLen
@@ -133,12 +184,13 @@ func (v *dv) showLine(side Side, at int) {
 		}
 		if at >= start && at < start+n && s.file.Collapsed {
 			v.toggleFile(s.file.Path)
+			expanded = true
 			break
 		}
 	}
 	// Only two texts collapse unchanged lines: a patch shows all of its.
 	if v.rowOfLine(side, at) >= 0 || len(v.segs) != 1 || v.segs[0].patch {
-		return
+		return expanded
 	}
 	bounds := func(h hunk) (int, int) {
 		if side == Old {
@@ -174,6 +226,7 @@ func (v *dv) showLine(side Side, at int) {
 	}
 	v.expand[gap] = e
 	v.build()
+	return true
 }
 
 // rowsInView is the rows [first, last) whose lines a view height tall

@@ -516,6 +516,7 @@ func (p DiffView) Render(cx *core.Scope) core.Node {
 				v.annRow = nil
 				if v.rows != nil {
 					v.relayout()
+					v.reaim()
 				}
 			})
 		})
@@ -2121,6 +2122,7 @@ func (v *dv) scheduleGeoBump() {
 		v.geoPending = false
 		v.geoBumpCount++
 		v.geo.Update(func(n int) int { return n + 1 })
+		v.reaim()
 	})
 }
 
@@ -2906,10 +2908,11 @@ func (v *dv) toggleFile(path string) {
 	v.scheduleHighlight(false)
 }
 
-// nav is the change gone to last, while the view stays where it went:
-// y is where, and reached whether the view got there.
+// nav is the change or line gone to last, while the view stays where it
+// went: y is where, and reached whether the view got there.
 type nav struct {
-	hunk    int
+	hunk    int // -1 for a line
+	line    *lineAim
 	y       float32
 	reached bool
 }
