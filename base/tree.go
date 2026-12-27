@@ -776,13 +776,16 @@ func (t Tree) Render(cx *core.Scope) core.Node {
 		}
 		id := untrackedFlat().nodes[n].id
 		selectNode(n, false)
+		// The app may change Items in either callback, moving the row: find
+		// the item again.
+		n = untrackedFlat().find(id)
 		setOpen(n, !isOpen(n))
 		takeKeys()
 		if t.OnItemPress != nil {
 			t.OnItemPress(id, e)
 		}
 		if e.Clicks == 2 {
-			act(n)
+			act(untrackedFlat().find(id))
 		}
 	}
 	if t.Ref != nil {

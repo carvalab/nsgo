@@ -67,3 +67,50 @@ func TestTreeReportsEveryRowPress(t *testing.T) {
 	app.Key("enter")
 	check("the keys", "selected lib.go", "action lib.go")
 }
+
+// An app may change Items as it hears of a press: what follows acts on the item pressed, not on the one now at its place.
+func TestTreePressActsOnTheItemAsItemsChange(t *testing.T) {
+	var log []string
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		items := core.NewSignal(cx, 0)
+		prepend := func() { items.Update(func(n int) int { return n + 1 }) }
+		return base.Tree{
+			Items: func() []base.TreeItem {
+				var out []base.TreeItem
+				for i := range items.Get() {
+					out = append(out, base.TreeItem{ID: fmt.Sprint("new", i), Label: fmt.Sprint("new", i), Children: []base.TreeItem{{ID: fmt.Sprint("child", i), Label: "child"}}})
+				}
+				return append(out,
+					base.TreeItem{ID: "src", Label: "src", Children: []base.TreeItem{{ID: "lib.go", Label: "lib.go"}}},
+					base.TreeItem{ID: "README.md", Label: "README.md"})
+			},
+			OnSelectedChange: func(id string) {
+				if id == "src" {
+					prepend()
+				}
+			},
+			OnExpand: func(id string) { log = append(log, "expand "+id) },
+			OnAction: func(id string) { log = append(log, "action "+id) },
+			OnItemPress: func(_ string, e core.PressEvent) {
+				if e.Clicks == 2 {
+					prepend()
+				}
+			},
+			ItemStyle: core.Style{Height: core.Pt(20)},
+			Style:     core.Style{Height: core.Pt(200)},
+		}
+	}, nsgotest.Size(300, 200))
+	app.Settle()
+	app.Press("role:treeitem src")
+	app.Settle()
+	if want := []string{"expand src"}; !slices.Equal(log, want) {
+		t.Errorf("a folder's press, as OnSelectedChange adds rows, reported %q, want %q", log, want)
+	}
+	log = nil
+	app.Advance(time.Second)
+	app.DoublePress("role:treeitem README.md")
+	app.Settle()
+	if want := []string{"action README.md"}; !slices.Equal(log, want) {
+		t.Errorf("a double press, as OnItemPress adds rows, reported %q, want %q", log, want)
+	}
+}
