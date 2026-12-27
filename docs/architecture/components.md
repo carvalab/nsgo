@@ -10,7 +10,7 @@ Each part a component styles takes Tailwind classes beside its style, as NSH's `
 
 `Button`, `Checkbox`, `Radio` in a `RadioGroup`, `Switch`, `Tab` in `Tabs`, `Collapsible` and `Progress` hold no value: the app passes it and sets it from `OnChange` or `OnPress`, as NSH's controlled props do.
 
-`Invalid func() bool` on buttons, choices, value controls and their groups follows the app's validation through `core.View.Invalid`: `aria-invalid:` classes and `Style.AriaInvalid` update without remounting or disabling the control. Composite fields pass it to their native input, sliders to their adjustable thumbs, and decorative parts through `PartStates.Invalid`. `ColorPicker` shares it with its fields, areas, sliders and eyedropper; a part may also mark itself invalid.
+`Invalid func() bool` on buttons, choices, value controls and their groups follows the app's validation through `core.View.Invalid`: `aria-invalid:` classes and `Style.AriaInvalid` update without remounting or disabling the control. Composite fields pass it to their native input, sliders to their adjustable thumbs, and decorative parts through `PartStates.Invalid`. A `RadioGroup` passes it to each of its radios as well as its own view, since they take the focus, as NSH's does: a radio is invalid when its own or its group's is. `ColorPicker` shares it with its fields, areas, sliders and eyedropper; a part may also mark itself invalid.
 
 `Checkbox.OnChangeEvent` takes the requested value and its `core.PressEvent`, so an app can implement Shift-press range selection without reaching into the rendered view. When set, it replaces `OnChange`; the app still owns the value. `ui.Checkbox` forwards it.
 

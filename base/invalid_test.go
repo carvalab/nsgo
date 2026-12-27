@@ -218,3 +218,34 @@ func TestNumberInputStepsLookInvalid(t *testing.T) {
 		}
 	}
 }
+
+// The radios take the focus, not the group, so a screen reader hears that the choice is invalid from each of them, as NSH's RadioGroup passes invalid to its radios.
+func TestRadioGroupInvalidReachesItsRadios(t *testing.T) {
+	var group, own *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		group, own = core.NewSignal(cx, false), core.NewSignal(cx, false)
+		return core.View{Children: []core.Node{
+			base.RadioGroup{Invalid: group.Get, Children: []core.Node{
+				base.Radio{TestID: "plain"},
+				core.View{Children: []core.Node{base.Radio{TestID: "own", Invalid: own.Get}}},
+				base.RadioGroup{Children: []core.Node{base.Radio{TestID: "inner"}}},
+			}},
+			base.Radio{TestID: "outside"},
+		}}
+	})
+	check := func(plain, mine bool) {
+		t.Helper()
+		app.Settle()
+		for id, want := range map[string]bool{"plain": plain, "own": mine, "inner": false, "outside": false} {
+			if got := app.FindMounted("id:" + id).Props.Invalid; got != want {
+				t.Errorf("group %v, own %v: radio %q invalid = %v, want %v", group.Get(), own.Get(), id, got, want)
+			}
+		}
+	}
+	check(false, false)
+	group.Set(true)
+	check(true, true)
+	own.Set(true)
+	group.Set(false)
+	check(false, true)
+}
