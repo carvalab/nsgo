@@ -143,10 +143,10 @@ func plainTitle() core.Node {
 }
 
 // inputDemo is ui's text fields: ui.Input and its base form, ui.Field,
-// the fields for numbers, tags and codes, ui.Input's options and its
+// the fields for numbers, tags, codes and shortcuts, ui.Input's options and its
 // selection.
 func inputDemo(cx *core.Scope) core.Node {
-	return demoPage(cx, pageProps{}, inputPlayground, fieldCard, numberInputCard, tagInputCard, otpInputCard, keyboardTypesCard, autofillCard, textCard, inputSelectionCard)
+	return demoPage(cx, pageProps{}, inputPlayground, fieldCard, numberInputCard, tagInputCard, otpInputCard, shortcutInputCard, keyboardTypesCard, autofillCard, textCard, inputSelectionCard)
 }
 
 // fieldCard is ui.Field, sized by its Style.
@@ -161,6 +161,16 @@ func fieldCard(cx *core.Scope) core.Node {
 		}
 		return ui.Field{TestID: "field", Value: value.Get, OnChange: value.Set, Placeholder: tr.CompTypeHere(), Multiline: multiline.Get(), Disabled: disabled.Get, Style: style}
 	}, Knobs: []core.Node{boolKnob("Multiline", multiline), boolKnob("Disabled", disabled)}}
+}
+
+// shortcutInputCard is ui.ShortcutInput under its base form, both recording
+// the one shortcut.
+func shortcutInputCard(cx *core.Scope) core.Node {
+	tr := locales.For(cx)
+	shortcut, disabled := core.NewSignal(cx, "mod+t"), core.NewSignal(cx, false)
+	return Playground{Title: "ShortcutInput", Adapt: adaptTouch, Event: shortcut.Get, Base: baseShortcutInputForm(cx, shortcut, disabled), Stage: func() core.Node {
+		return ui.ShortcutInput{TestID: "shortcut", Label: tr.LibShortcut(), Placeholder: tr.LibRecordShortcut(), Value: shortcut.Get, OnChange: shortcut.Set, Disabled: disabled.Get}
+	}, BaseKnobs: []core.Node{boolKnob("Disabled", disabled)}}
 }
 
 // keyboardTypesCard is a field for each KeyboardType, which picks the

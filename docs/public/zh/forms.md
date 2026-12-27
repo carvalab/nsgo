@@ -70,6 +70,7 @@ core.Scroll{Behavior: core.ScrollBehavior{
 - `ui.Select`：多项中选一项，用下拉菜单或底部面板。
 - `ui.NumberInput`：数字，带 `Min`、`Max`、`Step` 和 `Precision`；`Live` 会在输入范围内的数字时立即上报，不必等离开输入框，`OnSubmit` 在按下回车时上报当前值。
 - `ui.DatePicker`（`DefaultMonth` 是为空时打开的月份）、`ui.TimeField`、`ui.ColorPicker`、`ui.TagInput` 和 `ui.OtpInput`（`Validation: base.OtpInputAlphanumeric` 除数字外也接受字母）。
+- `ui.ShortcutInput`：为设置页录制键盘快捷键。获得焦点后，下一次按下的按键连同修饰键就是它的值，写法与键位映射绑定的按键相同（`"ctrl+shift+t"`），此时应用的快捷键不会触发；按 Escape 结束录制，按 Backspace 清除。
 
 ```go
 notifications := core.NewSignal(cx, true)

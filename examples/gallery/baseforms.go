@@ -172,6 +172,15 @@ func baseOtpInputForm(cx *core.Scope, last *core.Signal[string], masked, disable
 	}}
 }
 
+func baseShortcutInputForm(cx *core.Scope, shortcut *core.Signal[string], disabled *core.Signal[bool]) Form {
+	tr := locales.For(cx)
+	return Form{Name: "base.ShortcutInput", Stage: func() core.Node {
+		return base.ShortcutInput{Label: tr.LibShortcut(), Placeholder: tr.LibRecordShortcut(), Value: shortcut.Get, OnChange: shortcut.Set, Disabled: disabled.Get,
+			Style: core.Style{AlignSelf: core.AlignStart, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, MinWidth: core.Pt(140), Height: core.Pt(30), Padding: core.Symmetric(0, 8), FontSize: 13, CornerRadius: 6, BorderWidth: 1,
+				Disabled: &core.Style{Opacity: core.Alpha(0.4)}}, StyleFunc: bareField(cx)}
+	}}
+}
+
 func baseCheckboxForm(cx *core.Scope, checked, partly, disabled *core.Signal[bool]) Form {
 	tr := locales.For(cx)
 	on := core.Style{Background: core.ColorText, BorderColor: core.ColorText}

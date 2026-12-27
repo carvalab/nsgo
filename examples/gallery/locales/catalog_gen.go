@@ -2304,6 +2304,8 @@ const (
 	textLibPreviousPage
 	textLibNextPage
 	textLibOneTimeCode
+	textLibShortcut
+	textLibRecordShortcut
 	textLibStarred
 	textLibHold
 	textLibDeleted
@@ -4564,6 +4566,8 @@ var keyOfText = [numTexts]string{
 	"libPreviousPage",
 	"libNextPage",
 	"libOneTimeCode",
+	"libShortcut",
+	"libRecordShortcut",
 	"libStarred",
 	"libHold",
 	"libDeleted",
@@ -6822,6 +6826,8 @@ Pages
 Previous page
 Next page
 One-time code
+Shortcut
+Record shortcut
 Starred
 Hold to confirm
 Deleted
@@ -9080,6 +9086,8 @@ UI 线程
 上一页
 下一页
 验证码
+快捷键
+录制快捷键
 已加星标
 按住确认
 已删除
@@ -31713,6 +31721,20 @@ func LibOneTimeCode(cx *core.Scope) string { return textFor(cx, textLibOneTimeCo
 
 // LibOneTimeCode is the package's LibOneTimeCode in the language of msgs.
 func (msgs Messages) LibOneTimeCode() string { return msgs.text(textLibOneTimeCode) }
+
+// LibShortcut says "Shortcut"
+// in the language the app shows under cx.
+func LibShortcut(cx *core.Scope) string { return textFor(cx, textLibShortcut) }
+
+// LibShortcut is the package's LibShortcut in the language of msgs.
+func (msgs Messages) LibShortcut() string { return msgs.text(textLibShortcut) }
+
+// LibRecordShortcut says "Record shortcut"
+// in the language the app shows under cx.
+func LibRecordShortcut(cx *core.Scope) string { return textFor(cx, textLibRecordShortcut) }
+
+// LibRecordShortcut is the package's LibRecordShortcut in the language of msgs.
+func (msgs Messages) LibRecordShortcut() string { return msgs.text(textLibRecordShortcut) }
 
 // LibStarred says "Starred"
 // in the language the app shows under cx.
